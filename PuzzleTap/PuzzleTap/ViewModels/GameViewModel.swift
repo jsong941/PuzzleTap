@@ -1,6 +1,13 @@
 import SwiftUI
 import Combine
 
+enum GameMode: Identifiable, Equatable {
+    case freePlay
+    case dailyChallenge
+
+    var id: String { self == .freePlay ? "free" : "daily" }
+}
+
 @MainActor
 class GameViewModel: ObservableObject {
     // MARK: - Constants
@@ -11,42 +18,112 @@ class GameViewModel: ObservableObject {
     let maxMultiplier = 8
     let dissolveDuration: Double = 0.22
 
-    // MARK: - Board shape
-    //
+    let mode: GameMode
+
+    // MARK: - Board shapes (6×10 grid, 54 tiles each = 9 per type)
+    // All shapes have interior gaps for visual variety.
+
+    // Shape A — zigzag center gap (54)  10+10+7+7+10+10
     //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ·  ·   (8)
-    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ■  ·   (9)
-    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■   (10)
-    // row3: ·  ■  ■  ■  ■  ■  ■  ■  ■  ■   (9)
-    // row4: ·  ·  ■  ■  ■  ■  ■  ■  ■  ·   (7)
-    // row5: ·  ·  ■  ■  ■  ■  ■  ·  ·  ·   (5)
-    //                                total: 48
-    static let boardMask: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  false, false],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  false],
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row2: ■  ■  ■  ·  ·  ·  ■  ■  ■  ■  (7)
+    // row3: ■  ■  ■  ■  ·  ·  ·  ■  ■  ■  (7)
+    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    static let shapeA: [[Bool]] = [
         [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [false, true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [false, false, true,  true,  true,  true,  true,  true,  true,  false],
-        [false, false, true,  true,  true,  true,  true,  false, false, false],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, false, false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, false, false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
     ]
 
-    func isActive(row: Int, col: Int) -> Bool {
-        guard row >= 0 && row < rows && col >= 0 && col < cols else { return false }
-        return GameViewModel.boardMask[row][col]
-    }
+    // Shape B — three staggered row holes (54)  10+8+10+8+10+8
+    //  col: 0  1  2  3  4  5  6  7  8  9
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ·  ·  ■  ■  ■  ■  ■  ■  (8)
+    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row3: ■  ■  ■  ■  ■  ■  ·  ·  ■  ■  (8)
+    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row5: ■  ■  ■  ·  ·  ■  ■  ■  ■  ■  (8)
+    static let shapeB: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  false, false, true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  false, false, true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, false, true,  true,  true,  true,  true ],
+    ]
+
+    // Shape C — scattered single-cell interior gaps (54)  10+9+8+8+9+10
+    //  col: 0  1  2  3  4  5  6  7  8  9
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ■  ·  ■  ■  ■  ■  ■  ■  (9)
+    // row2: ■  ·  ■  ■  ■  ■  ·  ■  ■  ■  (8)
+    // row3: ■  ■  ■  ■  ·  ■  ■  ■  ·  ■  (8)
+    // row4: ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (9)
+    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    static let shapeC: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  true,  true ],
+        [true,  false, true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  true,  false, true ],
+        [true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+    ]
+
+    // Shape D — diagonal slash gap (54)  10+9+9+9+9+8
+    //  col: 0  1  2  3  4  5  6  7  8  9
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ■  ■  ■  ■  ■  ·  ■  ■  (9)
+    // row2: ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (9)
+    // row3: ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  (9)
+    // row4: ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (9)
+    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ·  ·  (8)
+    static let shapeD: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  false, true,  true ],
+        [true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  false, false],
+    ]
+
+    // Shape E — hourglass pinch (54)  10+9+7+7+9+10... wait 10+9+7+7+9+10=52
+    // Use: 10+9+8+8+9+10=54
+    //  col: 0  1  2  3  4  5  6  7  8  9
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (9)
+    // row2: ■  ■  ·  ■  ■  ■  ■  ·  ■  ■  (8)
+    // row3: ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  (8)
+    // row4: ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  (9)
+    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    static let shapeE: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
+        [true,  true,  false, true,  true,  true,  true,  false, true,  true ],
+        [true,  true,  true,  false, true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+    ]
+
+    static let allShapes: [[[Bool]]] = [shapeA, shapeB, shapeC, shapeD, shapeE]
 
     // MARK: - Published state
     @Published var board: [[Tile?]] = []
+    @Published var currentMask: [[Bool]] = GameViewModel.shapeA
     @Published var score: Int = 0
     @Published var streak: Int = 0
     @Published var multiplier: Int = 1
     @Published var timeRemaining: Double = 120.0
+    @Published var elapsedTime: Double = 0
     @Published var isGameOver: Bool = false
     @Published var isGameWon: Bool = false
     @Published var selectedPosition: Position? = nil
     @Published var currentPath: GamePath? = nil
     @Published var showPath: Bool = false
-    // Positions currently mid-dissolve — tile still on board but fading out
     @Published var dissolvingPositions: Set<Position> = []
 
     // MARK: - Private
@@ -54,10 +131,17 @@ class GameViewModel: ObservableObject {
     private var lastMatchTime: Date? = nil
     private let pathFinder: PathFinder
 
-    init() {
+    init(mode: GameMode = .freePlay) {
+        self.mode = mode
         pathFinder = PathFinder(rows: 6, cols: 10)
-        setupBoard()
-        startTimer()
+        if mode == .dailyChallenge {
+            DailyChallengeStore.shared.recordAttemptStart()
+            setupBoard(seed: Self.todaySeed())
+            startElapsedTimer()
+        } else {
+            setupBoard()
+            startTimer()
+        }
     }
 
     deinit {
@@ -66,20 +150,46 @@ class GameViewModel: ObservableObject {
 
     // MARK: - Board Setup
 
-    func setupBoard() {
+    static func todaySeed() -> UInt64 {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd"
+        let str = f.string(from: Date())
+        return UInt64(str) ?? 20260101
+    }
+
+    func setupBoard(seed: UInt64? = nil) {
+        let mask: [[Bool]]
+        if let seed = seed {
+            var rng = SeededRNG(seed: seed &+ 1)
+            let idx = Int(rng.next() % UInt64(Self.allShapes.count))
+            mask = Self.allShapes[idx]
+        } else {
+            mask = Self.allShapes.randomElement()!
+        }
+        currentMask = mask
+
+        let activeCells = mask.flatMap { $0 }.filter { $0 }.count
+        let tilesPerType = activeCells / TileType.allCases.count
+
         var tiles: [Tile] = []
         for type_ in TileType.allCases {
-            for _ in 0..<8 {
+            for _ in 0..<tilesPerType {
                 tiles.append(Tile(type: type_))
             }
         }
-        tiles.shuffle()
+
+        if let seed = seed {
+            var rng = SeededRNG(seed: seed)
+            tiles.shuffle(using: &rng)
+        } else {
+            tiles.shuffle()
+        }
 
         var newBoard: [[Tile?]] = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         var index = 0
         for r in 0..<rows {
             for c in 0..<cols {
-                if GameViewModel.boardMask[r][c] {
+                if mask[r][c] {
                     newBoard[r][c] = tiles[index]
                     index += 1
                 }
@@ -88,7 +198,7 @@ class GameViewModel: ObservableObject {
         board = newBoard
     }
 
-    // MARK: - Timer
+    // MARK: - Timers
 
     func startTimer() {
         timerCancellable?.cancel()
@@ -105,11 +215,20 @@ class GameViewModel: ObservableObject {
             }
     }
 
+    func startElapsedTimer() {
+        timerCancellable?.cancel()
+        timerCancellable = Timer.publish(every: 0.1, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                guard let self, !self.isGameOver, !self.isGameWon else { return }
+                self.elapsedTime += 0.1
+            }
+    }
+
     // MARK: - Tile Interaction
 
     func tileTapped(at position: Position) {
         guard !isGameOver, !isGameWon else { return }
-        // Ignore dissolving tiles — they're already matched
         guard !dissolvingPositions.contains(position) else { return }
         guard let tappedTile = board[position.row][position.col] else { return }
 
@@ -138,13 +257,9 @@ class GameViewModel: ObservableObject {
         selectedPosition = position
     }
 
-    // Called as soon as a valid match is confirmed.
-    // Clears selection immediately so the player can start the next pair right away.
     private func initiateMatch(from pos1: Position, to pos2: Position, path: GamePath) {
-        // Free up selection immediately — next pair can be tapped now
         selectedPosition = nil
 
-        // Score & streak counted at match initiation, not after animation
         let now = Date()
         if let last = lastMatchTime, now.timeIntervalSince(last) <= streakWindow {
             streak += 1
@@ -155,7 +270,6 @@ class GameViewModel: ObservableObject {
         multiplier = min(streak, maxMultiplier)
         score += 100 * multiplier
 
-        // Brief path flash (runs concurrently with dissolve)
         currentPath = path
         showPath = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
@@ -163,11 +277,9 @@ class GameViewModel: ObservableObject {
             self?.currentPath = nil
         }
 
-        // Start dissolve — tiles visually fade while board still blocks paths
         dissolvingPositions.insert(pos1)
         dissolvingPositions.insert(pos2)
 
-        // Remove tiles from board after dissolve animation completes
         DispatchQueue.main.asyncAfter(deadline: .now() + dissolveDuration) { [weak self] in
             guard let self else { return }
             self.board[pos1.row][pos1.col] = nil
@@ -180,6 +292,9 @@ class GameViewModel: ObservableObject {
 
     private func checkBoardState() {
         if boardIsEmpty() {
+            if mode == .dailyChallenge {
+                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime)
+            }
             isGameWon = true
             timerCancellable?.cancel()
             return
@@ -225,6 +340,7 @@ class GameViewModel: ObservableObject {
         streak = 0
         multiplier = 1
         timeRemaining = totalTime
+        elapsedTime = 0
         isGameOver = false
         isGameWon = false
         selectedPosition = nil
@@ -232,7 +348,14 @@ class GameViewModel: ObservableObject {
         showPath = false
         lastMatchTime = nil
         dissolvingPositions = []
-        setupBoard()
-        startTimer()
+
+        if mode == .dailyChallenge {
+            DailyChallengeStore.shared.recordAttemptStart()
+            setupBoard(seed: Self.todaySeed())
+            startElapsedTimer()
+        } else {
+            setupBoard()
+            startTimer()
+        }
     }
 }

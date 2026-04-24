@@ -6,7 +6,7 @@ struct PuzzleTapApp: App {
 
     var body: some Scene {
         WindowGroup {
-            GameView()
+            HomeView()
                 .preferredColorScheme(.dark)
         }
     }
