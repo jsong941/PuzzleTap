@@ -5,8 +5,8 @@ struct GameView: View {
     @StateObject private var viewModel: GameViewModel
     @ObservedObject private var dailyStore = DailyChallengeStore.shared
 
-    private let tileSize: CGFloat = 52
-    private let tileSpacing: CGFloat = 4
+    private let tileSize: CGFloat = 44
+    private let tileSpacing: CGFloat = 3
 
     init(mode: GameMode = .freePlay) {
         _viewModel = StateObject(wrappedValue: GameViewModel(mode: mode))
@@ -20,21 +20,6 @@ struct GameView: View {
         CGFloat(viewModel.rows) * (tileSize + tileSpacing) - tileSpacing
     }
 
-    private var timerFraction: Double {
-        max(0, min(1, viewModel.timeRemaining / viewModel.totalTime))
-    }
-
-    private var timerColor: Color {
-        if timerFraction > 0.5 { return Color(hex: "00F5FF") }
-        else if timerFraction > 0.25 { return Color(hex: "FFD700") }
-        else { return Color(hex: "FF073A") }
-    }
-
-    private var remainingTileCount: Int {
-        viewModel.board.flatMap { $0 }.compactMap { $0 }.count
-    }
-
-    // MM:SS for elapsed time
     private var elapsedFormatted: String {
         let t = Int(viewModel.elapsedTime)
         return String(format: "%d:%02d", t / 60, t % 60)
@@ -53,6 +38,12 @@ struct GameView: View {
             if viewModel.isGameOver || viewModel.isGameWon {
                 endOverlay
             }
+
+            penaltyOverlay
+                .scaleEffect(viewModel.showPenalty ? 1.0 : 0.8)
+                .opacity(viewModel.showPenalty ? 1.0 : 0.0)
+                .animation(.spring(duration: 0.2), value: viewModel.showPenalty)
+                .allowsHitTesting(false)
         }
     }
 
@@ -75,26 +66,19 @@ struct GameView: View {
                 Spacer()
             }
 
-            // Center: score + streak
-            HStack(spacing: 20) {
-                hudPill(value: "\(viewModel.score)", suffix: "PTS", color: Color(hex: "00F5FF"))
-                hudPill(
-                    value: viewModel.multiplier > 1
-                        ? "\(viewModel.streak) ×\(viewModel.multiplier)"
-                        : "\(viewModel.streak)",
-                    suffix: "STR",
-                    color: Color(hex: "BF5FFF")
-                )
-            }
+            // Center: streak
+            hudPill(
+                value: viewModel.multiplier > 1
+                    ? "\(viewModel.streak) ×\(viewModel.multiplier)"
+                    : "\(viewModel.streak)",
+                suffix: "STR",
+                color: Color(hex: "BF5FFF")
+            )
 
-            // Right: tiles or elapsed time
+            // Right: elapsed time
             HStack {
                 Spacer()
-                if viewModel.mode == .dailyChallenge {
-                    hudPill(value: elapsedFormatted, suffix: "TIME", color: Color(hex: "FFD700"))
-                } else {
-                    hudPill(value: "\(remainingTileCount)", suffix: "LEFT", color: Color(hex: "39FF14"))
-                }
+                hudPill(value: elapsedFormatted, suffix: "TIME", color: Color(hex: "FFD700"))
             }
         }
         .padding(.horizontal, 20)
@@ -117,36 +101,35 @@ struct GameView: View {
     // MARK: - Board
 
     private var board: some View {
-        ZStack(alignment: .topLeading) {
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.fixed(tileSize), spacing: tileSpacing),
-                    count: viewModel.cols
-                ),
-                spacing: tileSpacing
-            ) {
-                ForEach(0..<(viewModel.rows * viewModel.cols), id: \.self) { index in
-                    let row = index / viewModel.cols
-                    let col = index % viewModel.cols
-                    let position = Position(row: row, col: col)
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.fixed(tileSize), spacing: tileSpacing),
+                count: viewModel.cols
+            ),
+            spacing: tileSpacing
+        ) {
+            ForEach(0..<(viewModel.rows * viewModel.cols), id: \.self) { index in
+                let row = index / viewModel.cols
+                let col = index % viewModel.cols
+                let position = Position(row: row, col: col)
 
-                    if viewModel.board.indices.contains(row),
-                       viewModel.board[row].indices.contains(col),
-                       let tile = viewModel.board[row][col] {
-                        TileView(
-                            tile: tile,
-                            isSelected: viewModel.selectedPosition == position,
-                            isDissolving: viewModel.dissolvingPositions.contains(position),
-                            tileSize: tileSize
-                        )
-                        .onTapGesture { viewModel.tileTapped(at: position) }
-                    } else {
-                        Color.clear.frame(width: tileSize, height: tileSize)
-                    }
+                if viewModel.board.indices.contains(row),
+                   viewModel.board[row].indices.contains(col),
+                   let tile = viewModel.board[row][col] {
+                    TileView(
+                        tile: tile,
+                        isSelected: viewModel.selectedPosition == position,
+                        isDissolving: viewModel.dissolvingPositions.contains(position),
+                        tileSize: tileSize
+                    )
+                    .onTapGesture { viewModel.tileTapped(at: position) }
+                } else {
+                    Color.clear.frame(width: tileSize, height: tileSize)
                 }
             }
-            .frame(width: gridWidth, height: gridHeight)
-
+        }
+        .frame(width: gridWidth, height: gridHeight)
+        .overlay(alignment: .topLeading) {
             if viewModel.showPath, let path = viewModel.currentPath {
                 PathOverlayView(
                     path: path,
@@ -157,7 +140,6 @@ struct GameView: View {
                 )
             }
         }
-        .frame(width: gridWidth, height: gridHeight)
         .scaleEffect(0.87)
     }
 
@@ -182,23 +164,6 @@ struct GameView: View {
                 }
             }
             .padding(.bottom, 12)
-        } else {
-            // Countdown bar
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(height: 12)
-                    Capsule()
-                        .fill(timerColor)
-                        .frame(width: geo.size.width * timerFraction, height: 12)
-                        .shadow(color: timerColor.opacity(0.7), radius: 6)
-                        .animation(.linear(duration: 0.1), value: timerFraction)
-                }
-            }
-            .frame(height: 12)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 12)
         }
     }
 
@@ -216,6 +181,27 @@ struct GameView: View {
         }
     }
 
+    private var penaltyOverlay: some View {
+        VStack(spacing: 6) {
+            Text("PENALTY")
+                .font(.system(size: 30, weight: .black, design: .monospaced))
+                .foregroundColor(Color(hex: "FF073A"))
+                .shadow(color: Color(hex: "FF073A").opacity(0.9), radius: 12)
+            Text("NO PATH  —  2s FREEZE")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(hex: "FF073A").opacity(0.6))
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(hex: "0D1117").opacity(0.96))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color(hex: "FF073A").opacity(0.55), lineWidth: 1.5))
+                .shadow(color: Color(hex: "FF073A").opacity(0.35), radius: 14)
+        )
+    }
+
     private var freePlayEndCard: some View {
         VStack(spacing: 20) {
             Text(viewModel.isGameWon ? "BOARD CLEARED!" : "GAME OVER")
@@ -225,14 +211,20 @@ struct GameView: View {
                                 ? Color(hex: "39FF14")
                                 : Color(hex: "FF073A")).opacity(0.9), radius: 16)
 
-            VStack(spacing: 4) {
-                Text("FINAL SCORE")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(Color(hex: "00F5FF").opacity(0.7))
-                Text("\(viewModel.score)")
-                    .font(.system(size: 48, weight: .black, design: .monospaced))
-                    .foregroundColor(Color(hex: "00F5FF"))
-                    .shadow(color: Color(hex: "00F5FF").opacity(0.8), radius: 12)
+            if viewModel.isGameWon {
+                VStack(spacing: 4) {
+                    Text("COMPLETION TIME")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "FFD700").opacity(0.7))
+                    Text(elapsedFormatted)
+                        .font(.system(size: 52, weight: .black, design: .monospaced))
+                        .foregroundColor(Color(hex: "FFD700"))
+                        .shadow(color: Color(hex: "FFD700").opacity(0.8), radius: 14)
+                    Text("\(viewModel.score) PTS")
+                        .font(.system(size: 18, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "00F5FF"))
+                        .shadow(color: Color(hex: "00F5FF").opacity(0.6), radius: 6)
+                }
             }
 
             HStack(spacing: 16) {

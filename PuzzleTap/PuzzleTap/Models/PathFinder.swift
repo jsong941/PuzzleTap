@@ -23,10 +23,9 @@ class PathFinder {
         pos.row >= 0 && pos.row < rows && pos.col >= 0 && pos.col < cols
     }
 
-    // Returns true if a cell is empty (nil) or is out of bounds (outside cells are always passable)
     private func isClear(_ pos: Position, board: [[Tile?]], excluding: Set<Position>) -> Bool {
         if excluding.contains(pos) { return true }
-        if !inBounds(pos) { return true } // outside grid is always clear
+        if !inBounds(pos) { return true }
         return board[pos.row][pos.col] == nil
     }
 
@@ -103,12 +102,11 @@ class PathFinder {
         // --- 2 bends ---
 
         // H-V-H: from → (from.row, midCol) → (to.row, midCol) → to
-        // midCol scans -1...cols (inclusive) so paths can go outside the grid
-        for midCol in -1...cols {
+        // In-bounds columns first; -1 and cols are border escapes used only as a fallback.
+        for midCol in Array(0..<cols) + [-1, cols] {
             let c1 = Position(row: from.row, col: midCol)
             let c2 = Position(row: to.row, col: midCol)
 
-            // The two intermediate corners must both be clear
             if !isClear(c1, board: board, excluding: excluding) { continue }
             if !isClear(c2, board: board, excluding: excluding) { continue }
 
@@ -124,7 +122,6 @@ class PathFinder {
                                      board: board, excluding: excluding)
             guard h2 else { continue }
 
-            // Deduplicate collinear points (when from.row == to.row this reduces to 1-bend)
             var pts: [Position] = [from]
             if c1 != from { pts.append(c1) }
             if c2 != c1 && c2 != to { pts.append(c2) }
@@ -133,8 +130,8 @@ class PathFinder {
         }
 
         // V-H-V: from → (midRow, from.col) → (midRow, to.col) → to
-        // midRow scans -1...rows (inclusive)
-        for midRow in -1...rows {
+        // In-bounds rows first; -1 and rows are border escapes used only as a fallback.
+        for midRow in Array(0..<rows) + [-1, rows] {
             let c1 = Position(row: midRow, col: from.col)
             let c2 = Position(row: midRow, col: to.col)
 

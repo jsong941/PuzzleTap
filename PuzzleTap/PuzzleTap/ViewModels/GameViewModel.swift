@@ -11,8 +11,8 @@ enum GameMode: Identifiable, Equatable {
 @MainActor
 class GameViewModel: ObservableObject {
     // MARK: - Constants
-    let rows = 6
-    let cols = 10
+    let rows = 7
+    let cols = 12
     let totalTime: Double = 120.0
     let streakWindow: Double = 4.0
     let maxMultiplier = 8
@@ -20,93 +20,102 @@ class GameViewModel: ObservableObject {
 
     let mode: GameMode
 
-    // MARK: - Board shapes (6×10 grid, 54 tiles each = 9 per type)
-    // All shapes have interior gaps for visual variety.
+    // MARK: - Board shapes (7×12 grid, 72 tiles each = 12 per type × 6 types = 36 pairs)
+    // Each shape has exactly 12 holes so tiles always come in pairs and the board is clearable.
 
-    // Shape A — zigzag center gap (54)  10+10+7+7+10+10
-    //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row2: ■  ■  ■  ·  ·  ·  ■  ■  ■  ■  (7)
-    // row3: ■  ■  ■  ■  ·  ·  ·  ■  ■  ■  (7)
-    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // Shape A — diamond center (72)  12+10+10+8+10+10+12
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row1: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row2: ■  ■  ■  ·  ■  ■  ■  ■  ·  ■  ■  ■  (10)
+    // row3: ■  ■  ■  ·  ·  ■  ■  ·  ·  ■  ■  ■  (8)
+    // row4: ■  ■  ■  ·  ■  ■  ■  ■  ·  ■  ■  ■  (10)
+    // row5: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row6: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
     static let shapeA: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  false, false, false, true,  true,  true,  true ],
-        [true,  true,  true,  true,  false, false, false, true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  false, false, true,  true,  false, false, true,  true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
     ]
 
-    // Shape B — three staggered row holes (54)  10+8+10+8+10+8
-    //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row1: ■  ■  ·  ·  ■  ■  ■  ■  ■  ■  (8)
-    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row3: ■  ■  ■  ■  ■  ■  ·  ·  ■  ■  (8)
-    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row5: ■  ■  ■  ·  ·  ■  ■  ■  ■  ■  (8)
+    // Shape B — three staggered row holes (72)  12+8+12+8+12+8+12
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row1: ■  ■  ·  ·  ■  ■  ■  ■  ·  ·  ■  ■  (8)
+    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row3: ■  ·  ·  ■  ■  ■  ■  ■  ■  ·  ·  ■  (8)
+    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row5: ■  ■  ■  ·  ·  ■  ■  ·  ·  ■  ■  ■  (8)
+    // row6: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
     static let shapeB: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  false, false, true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  false, false, true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  false, false, true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  false, false, true,  true,  true,  true,  false, false, true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  false, false, true,  true,  true,  true,  true,  true,  false, false, true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, false, true,  true,  false, false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
     ]
 
-    // Shape C — scattered single-cell interior gaps (54)  10+9+8+8+9+10
-    //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row1: ■  ■  ■  ·  ■  ■  ■  ■  ■  ■  (9)
-    // row2: ■  ·  ■  ■  ■  ■  ·  ■  ■  ■  (8)
-    // row3: ■  ■  ■  ■  ·  ■  ■  ■  ·  ■  (8)
-    // row4: ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (9)
-    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // Shape C — symmetric outward spiral (72)  10+10+10+12+10+10+10
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row1: ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  (10)
+    // row2: ■  ·  ■  ■  ■  ■  ■  ■  ■  ■  ·  ■  (10)
+    // row3: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row4: ■  ·  ■  ■  ■  ■  ■  ■  ■  ■  ·  ■  (10)
+    // row5: ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  (10)
+    // row6: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
     static let shapeC: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  false, true,  true,  true,  true,  true,  true ],
-        [true,  false, true,  true,  true,  true,  false, true,  true,  true ],
-        [true,  true,  true,  true,  false, true,  true,  true,  false, true ],
-        [true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  false, true,  true,  true,  true,  true,  true,  false, true,  true ],
+        [true,  false, true,  true,  true,  true,  true,  true,  true,  true,  false, true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  false, true,  true,  true,  true,  true,  true,  true,  true,  false, true ],
+        [true,  true,  false, true,  true,  true,  true,  true,  true,  false, true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
     ]
 
-    // Shape D — diagonal slash gap (54)  10+9+9+9+9+8
-    //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row1: ■  ■  ■  ■  ■  ■  ■  ·  ■  ■  (9)
-    // row2: ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (9)
-    // row3: ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  (9)
-    // row4: ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (9)
-    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ·  ·  (8)
+    // Shape D — diagonal slash (72)  10+10+10+12+10+10+10
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  (10)
+    // row1: ■  ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  (10)
+    // row2: ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  (10)
+    // row3: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row4: ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row5: ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (10)
+    // row6: ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  (10)
     static let shapeD: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  false, true,  true ],
-        [true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
-        [true,  true,  true,  true,  true,  false, true,  true,  true,  true ],
-        [true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  false, false],
+        [true,  true,  false, true,  true,  true,  true,  true,  true,  false, true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  true,  true,  false, true ],
+        [true,  true,  true,  true,  false, true,  true,  true,  true,  true,  true,  false],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [false, true,  true,  true,  true,  true,  true,  false, true,  true,  true,  true ],
+        [true,  false, true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  false, true,  true,  true,  true,  true,  true,  false, true,  true ],
     ]
 
-    // Shape E — hourglass pinch (54)  10+9+7+7+9+10... wait 10+9+7+7+9+10=52
-    // Use: 10+9+8+8+9+10=54
-    //  col: 0  1  2  3  4  5  6  7  8  9
-    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
-    // row1: ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (9)
-    // row2: ■  ■  ·  ■  ■  ■  ■  ·  ■  ■  (8)
-    // row3: ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  (8)
-    // row4: ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  (9)
-    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // Shape E — double hourglass (72)  12+10+8+12+8+10+12
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row1: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row2: ■  ■  ■  ■  ·  ·  ·  ·  ■  ■  ■  ■  (8)
+    // row3: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row4: ■  ■  ■  ■  ·  ·  ·  ·  ■  ■  ■  ■  (8)
+    // row5: ■  ■  ■  ■  ·  ■  ■  ·  ■  ■  ■  ■  (10)
+    // row6: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
     static let shapeE: [[Bool]] = [
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
-        [true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
-        [true,  true,  false, true,  true,  true,  true,  false, true,  true ],
-        [true,  true,  true,  false, true,  true,  false, true,  true,  true ],
-        [true,  true,  true,  true,  true,  false, true,  true,  true,  true ],
-        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, false, false, false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, false, false, false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  false, true,  true,  false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
     ]
 
     static let allShapes: [[[Bool]]] = [shapeA, shapeB, shapeC, shapeD, shapeE]
@@ -125,6 +134,8 @@ class GameViewModel: ObservableObject {
     @Published var currentPath: GamePath? = nil
     @Published var showPath: Bool = false
     @Published var dissolvingPositions: Set<Position> = []
+    @Published var isPenalized: Bool = false
+    @Published var showPenalty: Bool = false
 
     // MARK: - Private
     private var timerCancellable: AnyCancellable?
@@ -133,7 +144,7 @@ class GameViewModel: ObservableObject {
 
     init(mode: GameMode = .freePlay) {
         self.mode = mode
-        pathFinder = PathFinder(rows: 6, cols: 10)
+        pathFinder = PathFinder(rows: rows, cols: cols)
         if mode == .dailyChallenge {
             DailyChallengeStore.shared.recordAttemptStart()
             setupBoard(seed: Self.todaySeed())
@@ -185,17 +196,31 @@ class GameViewModel: ObservableObject {
             tiles.shuffle()
         }
 
+        // Place tiles in raster order, greedily avoiding same-type orthogonal neighbors.
         var newBoard: [[Tile?]] = Array(repeating: Array(repeating: nil, count: cols), count: rows)
-        var index = 0
+        var pool = tiles
         for r in 0..<rows {
             for c in 0..<cols {
-                if mask[r][c] {
-                    newBoard[r][c] = tiles[index]
-                    index += 1
+                guard mask[r][c] else { continue }
+                let blocked = neighborTypes(row: r, col: c, board: newBoard)
+                if let idx = pool.firstIndex(where: { !blocked.contains($0.type) }) {
+                    newBoard[r][c] = pool.remove(at: idx)
+                } else {
+                    newBoard[r][c] = pool.removeFirst()
                 }
             }
         }
         board = newBoard
+    }
+
+    private func neighborTypes(row: Int, col: Int, board: [[Tile?]]) -> Set<TileType> {
+        var types = Set<TileType>()
+        for (dr, dc) in [(0,1),(0,-1),(1,0),(-1,0)] {
+            let r = row + dr, c = col + dc
+            guard r >= 0, r < rows, c >= 0, c < cols, let t = board[r][c] else { continue }
+            types.insert(t.type)
+        }
+        return types
     }
 
     // MARK: - Timers
@@ -206,6 +231,7 @@ class GameViewModel: ObservableObject {
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self else { return }
+                self.elapsedTime += 0.1
                 if self.timeRemaining > 0.1 {
                     self.timeRemaining -= 0.1
                 } else {
@@ -228,7 +254,7 @@ class GameViewModel: ObservableObject {
     // MARK: - Tile Interaction
 
     func tileTapped(at position: Position) {
-        guard !isGameOver, !isGameWon else { return }
+        guard !isGameOver, !isGameWon, !isPenalized else { return }
         guard !dissolvingPositions.contains(position) else { return }
         guard let tappedTile = board[position.row][position.col] else { return }
 
@@ -247,14 +273,28 @@ class GameViewModel: ObservableObject {
             return
         }
 
-        if selectedTile.type == tappedTile.type {
-            if let path = pathFinder.findPath(from: selected, to: position, board: board) {
-                initiateMatch(from: selected, to: position, path: path)
-                return
-            }
+        if selectedTile.type == tappedTile.type,
+           let path = pathFinder.findPath(from: selected, to: position, board: board) {
+            initiateMatch(from: selected, to: position, path: path)
+            return
         }
 
-        selectedPosition = position
+        // Second tap didn't produce a match (wrong type OR no path) → penalty
+        applyPenalty()
+    }
+
+    private func applyPenalty() {
+        selectedPosition = nil
+        streak = 0
+        multiplier = 1
+        lastMatchTime = nil
+        isPenalized = true
+        showPenalty = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self else { return }
+            self.showPenalty = false
+            self.isPenalized = false
+        }
     }
 
     private func initiateMatch(from pos1: Position, to pos2: Position, path: GamePath) {
@@ -268,11 +308,10 @@ class GameViewModel: ObservableObject {
         }
         lastMatchTime = now
         multiplier = min(streak, maxMultiplier)
-        score += 100 * multiplier
 
         currentPath = path
         showPath = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.showPath = false
             self?.currentPath = nil
         }
@@ -292,6 +331,7 @@ class GameViewModel: ObservableObject {
 
     private func checkBoardState() {
         if boardIsEmpty() {
+            score = max(0, 10_000 - Int(elapsedTime) * 20)
             if mode == .dailyChallenge {
                 DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime)
             }
@@ -299,6 +339,9 @@ class GameViewModel: ObservableObject {
             timerCancellable?.cancel()
             return
         }
+        // Don't shuffle while another dissolve is still in flight — the pending
+        // callback would nil out tiles that the shuffle has already moved.
+        guard dissolvingPositions.isEmpty else { return }
         if !pathFinder.hasValidMoves(board: board) {
             shuffleRemainingTiles()
         }
@@ -348,6 +391,8 @@ class GameViewModel: ObservableObject {
         showPath = false
         lastMatchTime = nil
         dissolvingPositions = []
+        isPenalized = false
+        showPenalty = false
 
         if mode == .dailyChallenge {
             DailyChallengeStore.shared.recordAttemptStart()
