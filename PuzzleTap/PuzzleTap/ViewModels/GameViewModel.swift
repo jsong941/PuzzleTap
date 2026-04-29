@@ -1,11 +1,21 @@
 import SwiftUI
 import Combine
+import UIKit
 
 enum GameMode: Identifiable, Equatable {
     case freePlay
-    case dailyChallenge
+    case dailyChallenge  // hard tier
+    case dailyRegular    // regular tier
 
-    var id: String { self == .freePlay ? "free" : "daily" }
+    var id: String {
+        switch self {
+        case .freePlay: return "free"
+        case .dailyChallenge: return "daily"
+        case .dailyRegular: return "dailyRegular"
+        }
+    }
+
+    var isDaily: Bool { self != .freePlay }
 }
 
 @MainActor
@@ -14,6 +24,7 @@ class GameViewModel: ObservableObject {
     let rows = 7
     let cols = 12
     let totalTime: Double = 120.0
+    var dailyTimeLimit: Double { mode == .dailyRegular ? 35.0 : 45.0 }
     let streakWindow: Double = 4.0
     let maxMultiplier = 8
     let dissolveDuration: Double = 0.22
@@ -118,11 +129,69 @@ class GameViewModel: ObservableObject {
         [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
     ]
 
-    static let allShapes: [[[Bool]]] = [shapeA, shapeB, shapeC, shapeD, shapeE]
+    // Shape F — mid-sparse cross (72)  10+12+10+8+10+12+10
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ·  ■  ■  ■  ■  ■  ■  ·  ■  ■  (10)
+    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row2: ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  ·  (10)
+    // row3: ■  ·  ■  ■  ·  ■  ■  ·  ■  ■  ·  ■  (8)
+    // row4: ·  ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (10)
+    // row5: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row6: ■  ■  ■  ·  ■  ■  ■  ■  ·  ■  ■  ■  (10)
+    static let shapeF: [[Bool]] = [
+        [true,  true,  false, true,  true,  true,  true,  true,  true,  false, true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  false, true,  true,  true,  true,  true,  false],
+        [true,  false, true,  true,  false, true,  true,  false, true,  true,  false, true ],
+        [false, true,  true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  false, true,  true,  true ],
+    ]
+
+    // Shape G — dramatic left-gap row (72)  11+11+12+4+12+11+11
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  ■  ■  (11)
+    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ·  ■  ■  ■  (11)
+    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row3: ·  ·  ·  ·  ·  ·  ·  ·  ■  ■  ■  ■  (4)   ← dramatic gap
+    // row4: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row5: ■  ■  ■  ·  ■  ■  ■  ■  ■  ■  ■  ■  (11)
+    // row6: ■  ■  ■  ■  ■  ■  ■  ■  ■  ·  ■  ■  (11)
+    static let shapeG: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  false, true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  false, true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [false, false, false, false, false, false, false, false, true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  false, true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  false, true,  true ],
+    ]
+
+    // Shape H — bottom-left staircase (72)  12+12+12+12+10+8+6
+    //  col: 0  1  2  3  4  5  6  7  8  9 10 11
+    // row0: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row1: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row2: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row3: ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (12)
+    // row4: ·  ·  ■  ■  ■  ■  ■  ■  ■  ■  ■  ■  (10)
+    // row5: ·  ·  ·  ·  ■  ■  ■  ■  ■  ■  ■  ■  (8)
+    // row6: ·  ·  ·  ·  ·  ·  ■  ■  ■  ■  ■  ■  (6)
+    static let shapeH: [[Bool]] = [
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [false, false, true,  true,  true,  true,  true,  true,  true,  true,  true,  true ],
+        [false, false, false, false, true,  true,  true,  true,  true,  true,  true,  true ],
+        [false, false, false, false, false, false, true,  true,  true,  true,  true,  true ],
+    ]
+
+    static let allShapes: [[[Bool]]] = [shapeA, shapeB, shapeC, shapeD, shapeE, shapeF, shapeG, shapeH]
 
     // MARK: - Published state
     @Published var board: [[Tile?]] = []
     @Published var currentMask: [[Bool]] = GameViewModel.shapeA
+    @Published var currentShapeIndex: Int = 0
     @Published var score: Int = 0
     @Published var streak: Int = 0
     @Published var multiplier: Int = 1
@@ -136,9 +205,13 @@ class GameViewModel: ObservableObject {
     @Published var dissolvingPositions: Set<Position> = []
     @Published var isPenalized: Bool = false
     @Published var showPenalty: Bool = false
+    @Published var penaltyCount: Int = 0
+
+    var dailyTimeRemaining: Double { max(0, dailyTimeLimit - elapsedTime) }
 
     // MARK: - Private
     private var timerCancellable: AnyCancellable?
+    private var boardGeneration: Int = 0
     private var lastMatchTime: Date? = nil
     private let pathFinder: PathFinder
 
@@ -147,11 +220,20 @@ class GameViewModel: ObservableObject {
         pathFinder = PathFinder(rows: rows, cols: cols)
         if mode == .dailyChallenge {
             DailyChallengeStore.shared.recordAttemptStart()
-            setupBoard(seed: Self.todaySeed())
+            StatsStore.shared.recordGameStart()
+            let attemptSeed = Self.todaySeed() &+ UInt64(DailyChallengeStore.shared.attemptsUsed)
+            setupBoard(seed: attemptSeed)
+            startElapsedTimer()
+        } else if mode == .dailyRegular {
+            DailyChallengeStore.shared.recordAttemptStart(regular: true)
+            StatsStore.shared.recordGameStart()
+            let attemptSeed = Self.todaySeed() &+ 1000 &+ UInt64(DailyChallengeStore.shared.regularAttemptsUsed)
+            setupBoard(seed: attemptSeed)
             startElapsedTimer()
         } else {
+            StatsStore.shared.recordGameStart()
             setupBoard()
-            startTimer()
+            startElapsedTimer()
         }
     }
 
@@ -168,15 +250,18 @@ class GameViewModel: ObservableObject {
         return UInt64(str) ?? 20260101
     }
 
+
     func setupBoard(seed: UInt64? = nil) {
-        let mask: [[Bool]]
-        if let seed = seed {
-            var rng = SeededRNG(seed: seed &+ 1)
-            let idx = Int(rng.next() % UInt64(Self.allShapes.count))
-            mask = Self.allShapes[idx]
+        let shapeIdx: Int
+        if seed != nil {
+            // Rotate shapes 1-7 by day number
+            let day = DailyChallengeStore.shared.dayNumber
+            shapeIdx = (day - 1) % 7 + 1
         } else {
-            mask = Self.allShapes.randomElement()!
+            shapeIdx = Int.random(in: 0..<Self.allShapes.count)
         }
+        currentShapeIndex = shapeIdx
+        let mask = Self.allShapes[shapeIdx]
         currentMask = mask
 
         let activeCells = mask.flatMap { $0 }.filter { $0 }.count
@@ -210,6 +295,44 @@ class GameViewModel: ObservableObject {
                 }
             }
         }
+
+        // Assign decoys only for hard daily challenge (not regular).
+        if let seed = seed, mode == .dailyChallenge {
+            var rng = SeededRNG(seed: seed &+ 2)
+            let decoyMap: [TileType: TileType] = [
+                .circuit: .matrix, .matrix: .circuit,
+                .prism: .void,     .void: .prism,
+                .core: .pulse,     .pulse: .core,
+            ]
+            var positionsByType: [TileType: [Position]] = [:]
+            for r in 0..<rows {
+                for c in 0..<cols {
+                    guard let tile = newBoard[r][c] else { continue }
+                    positionsByType[tile.type, default: []].append(Position(row: r, col: c))
+                }
+            }
+            for (type, positions) in positionsByType {
+                guard let decoy = decoyMap[type] else { continue }
+                var shuffled = positions
+                for i in stride(from: shuffled.count - 1, through: 1, by: -1) {
+                    let j = Int(rng.next() % UInt64(i + 1))
+                    shuffled.swapAt(i, j)
+                }
+                var i = 0
+                while i + 1 < shuffled.count {
+                    if rng.next() % 100 < 28 {
+                        for pos in [shuffled[i], shuffled[i + 1]] {
+                            if var tile = newBoard[pos.row][pos.col] {
+                                tile.decoyType = decoy
+                                newBoard[pos.row][pos.col] = tile
+                            }
+                        }
+                    }
+                    i += 2
+                }
+            }
+        }
+
         board = newBoard
     }
 
@@ -248,6 +371,9 @@ class GameViewModel: ObservableObject {
             .sink { [weak self] _ in
                 guard let self, !self.isGameOver, !self.isGameWon else { return }
                 self.elapsedTime += 0.1
+                if self.mode.isDaily, self.elapsedTime >= self.dailyTimeLimit {
+                    self.endGame()
+                }
             }
     }
 
@@ -260,6 +386,7 @@ class GameViewModel: ObservableObject {
 
         guard let selected = selectedPosition else {
             selectedPosition = position
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             return
         }
 
@@ -279,15 +406,28 @@ class GameViewModel: ObservableObject {
             return
         }
 
-        // Second tap didn't produce a match (wrong type OR no path) → penalty
-        applyPenalty()
+        // Both daily tiers use penalty system; free play just deselects
+        if mode.isDaily {
+            applyPenalty()
+        } else {
+            selectedPosition = position
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
 
     private func applyPenalty() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
         selectedPosition = nil
         streak = 0
         multiplier = 1
         lastMatchTime = nil
+        penaltyCount += 1
+
+        if penaltyCount >= 2 {
+            endGame()
+            return
+        }
+
         isPenalized = true
         showPenalty = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
@@ -298,6 +438,7 @@ class GameViewModel: ObservableObject {
     }
 
     private func initiateMatch(from pos1: Position, to pos2: Position, path: GamePath) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         selectedPosition = nil
 
         let now = Date()
@@ -319,8 +460,9 @@ class GameViewModel: ObservableObject {
         dissolvingPositions.insert(pos1)
         dissolvingPositions.insert(pos2)
 
+        let gen = boardGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + dissolveDuration) { [weak self] in
-            guard let self else { return }
+            guard let self, self.boardGeneration == gen else { return }
             self.board[pos1.row][pos1.col] = nil
             self.board[pos2.row][pos2.col] = nil
             self.dissolvingPositions.remove(pos1)
@@ -334,7 +476,14 @@ class GameViewModel: ObservableObject {
             score = max(0, 10_000 - Int(elapsedTime) * 20)
             if mode == .dailyChallenge {
                 DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime)
+                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
+            } else if mode == .dailyRegular {
+                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime, regular: true)
+                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
+            } else {
+                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
             }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             isGameWon = true
             timerCancellable?.cancel()
             return
@@ -342,7 +491,8 @@ class GameViewModel: ObservableObject {
         // Don't shuffle while another dissolve is still in flight — the pending
         // callback would nil out tiles that the shuffle has already moved.
         guard dissolvingPositions.isEmpty else { return }
-        if !pathFinder.hasValidMoves(board: board) {
+        let remaining = board.flatMap { $0 }.compactMap { $0 }.count
+        if remaining > 6, !pathFinder.hasValidMoves(board: board) {
             shuffleRemainingTiles()
         }
     }
@@ -376,9 +526,16 @@ class GameViewModel: ObservableObject {
     func endGame() {
         timerCancellable?.cancel()
         isGameOver = true
+        let store = DailyChallengeStore.shared
+        if mode == .dailyChallenge, !store.isCompleted, store.attemptsRemaining == 0 {
+            store.recordStreakFailure()
+        } else if mode == .dailyRegular, !store.regularIsCompleted, store.regularAttemptsRemaining == 0 {
+            store.recordStreakFailure(regular: true)
+        }
     }
 
     func restart() {
+        boardGeneration += 1
         score = 0
         streak = 0
         multiplier = 1
@@ -393,14 +550,24 @@ class GameViewModel: ObservableObject {
         dissolvingPositions = []
         isPenalized = false
         showPenalty = false
+        penaltyCount = 0
 
         if mode == .dailyChallenge {
             DailyChallengeStore.shared.recordAttemptStart()
-            setupBoard(seed: Self.todaySeed())
+            StatsStore.shared.recordGameStart()
+            let attemptSeed = Self.todaySeed() &+ UInt64(DailyChallengeStore.shared.attemptsUsed)
+            setupBoard(seed: attemptSeed)
+            startElapsedTimer()
+        } else if mode == .dailyRegular {
+            DailyChallengeStore.shared.recordAttemptStart(regular: true)
+            StatsStore.shared.recordGameStart()
+            let attemptSeed = Self.todaySeed() &+ 1000 &+ UInt64(DailyChallengeStore.shared.regularAttemptsUsed)
+            setupBoard(seed: attemptSeed)
             startElapsedTimer()
         } else {
+            StatsStore.shared.recordGameStart()
             setupBoard()
-            startTimer()
+            startElapsedTimer()
         }
     }
 }

@@ -19,6 +19,17 @@ enum TileType: CaseIterable {
         }
     }
 
+    var debugLabel: String {
+        switch self {
+        case .circuit: return "CIR"
+        case .prism:   return "PRI"
+        case .core:    return "COR"
+        case .pulse:   return "PUL"
+        case .matrix:  return "MAT"
+        case .void:    return "VOI"
+        }
+    }
+
     var color: Color {
         switch self {
         case .circuit: return Color(hex: "00F5FF") // neon cyan
@@ -34,12 +45,14 @@ enum TileType: CaseIterable {
 struct Tile: Identifiable {
     let id: UUID
     let type: TileType
+    var decoyType: TileType?
     var isSelected: Bool
     var isMatched: Bool
 
-    init(id: UUID = UUID(), type: TileType, isSelected: Bool = false, isMatched: Bool = false) {
+    init(id: UUID = UUID(), type: TileType, decoyType: TileType? = nil, isSelected: Bool = false, isMatched: Bool = false) {
         self.id = id
         self.type = type
+        self.decoyType = decoyType
         self.isSelected = isSelected
         self.isMatched = isMatched
     }

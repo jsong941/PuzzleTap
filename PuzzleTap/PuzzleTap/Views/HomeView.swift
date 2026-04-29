@@ -1,6 +1,5 @@
 import SwiftUI
 
-// Thin wrapper so each tap produces a unique Identifiable, forcing a fresh GameView
 private struct GameSession: Identifiable {
     let id = UUID()
     let mode: GameMode
@@ -8,13 +7,18 @@ private struct GameSession: Identifiable {
 
 struct HomeView: View {
     @StateObject private var dailyStore = DailyChallengeStore.shared
+    @StateObject private var purchases = PurchaseManager.shared
+    @StateObject private var stats = StatsStore.shared
     @State private var activeSession: GameSession? = nil
+    @State private var showPaywall = false
+    @State private var showTutorial = false
+    @State private var showStreak = false
+    @AppStorage("hasSeenTutorial") private var hasSeenTutorial = false
 
     var body: some View {
         ZStack {
             Color(hex: "0A0E1A").ignoresSafeArea()
 
-            // Subtle grid lines in background
             GeometryReader { geo in
                 Canvas { context, size in
                     let gridColor = Color(hex: "00F5FF").opacity(0.04)
@@ -39,8 +43,23 @@ struct HomeView: View {
             }
             .ignoresSafeArea()
 
+            // Help button top-left
+            VStack {
+                HStack {
+                    Button { showTutorial = true } label: {
+                        Image(systemName: "questionmark.circle")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(Color(hex: "00F5FF").opacity(0.35))
+                    }
+                    .padding(.leading, 24)
+                    .padding(.top, 56)
+                    Spacer()
+                }
+                Spacer()
+            }
+
             HStack(spacing: 0) {
-                // Left: title block
+                // Left: title + stats
                 VStack(alignment: .leading, spacing: 4) {
                     Spacer()
                     Text("PUZZLE")
@@ -52,19 +71,17 @@ struct HomeView: View {
                         .font(.system(size: 56, weight: .black, design: .monospaced))
                         .foregroundColor(Color(hex: "BF5FFF"))
                         .shadow(color: Color(hex: "BF5FFF").opacity(0.7), radius: 20)
-                    Text("SHISEN-SHO")
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color(hex: "00F5FF").opacity(0.4))
-                        .tracking(4)
-                        .padding(.top, 4)
+                    statsStrip
+                        .padding(.top, 20)
                     Spacer()
                 }
                 .padding(.leading, 48)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 // Right: mode buttons
-                VStack(spacing: 20) {
+                VStack(spacing: 14) {
                     Spacer()
+                    dailyRegularButton
                     dailyChallengeButton
                     freePLayButton
                     Spacer()
@@ -76,87 +93,218 @@ struct HomeView: View {
         .fullScreenCover(item: $activeSession) { session in
             GameView(mode: session.mode)
         }
-    }
-
-    // MARK: - Daily Challenge button
-
-    @ViewBuilder
-    private var dailyChallengeButton: some View {
-        if dailyStore.isCompleted {
-            // Already completed today
-            VStack(spacing: 10) {
-                completedBadge
-                shareButton
+        .fullScreenCover(isPresented: $showTutorial) {
+            TutorialView()
+        }
+        .fullScreenCover(isPresented: $showStreak) {
+            StreakView()
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView {
+                showPaywall = false
+                activeSession = GameSession(mode: .freePlay)
             }
-        } else if !dailyStore.canPlay {
-            // No attempts left, not completed
-            noAttemptsView
-        } else {
-            // Can play
-            Button { activeSession = GameSession(mode: .dailyChallenge) } label: {
-                dailyChallengeLabel
-            }
-            .buttonStyle(CyberpunkButtonStyle(accentHex: "FFD700"))
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { !hasSeenTutorial },
+            set: { hasSeenTutorial = !$0 }
+        )) {
+            TutorialView()
         }
     }
 
-    private var dailyChallengeLabel: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 16, weight: .black))
-                Text("DAILY CHALLENGE")
-                    .font(.system(size: 16, weight: .black, design: .monospaced))
+    // MARK: - Stats strip
+
+    private var statsStrip: some View {
+        HStack(alignment: .top, spacing: 20) {
+            statCell(value: "\(stats.totalPlayed)", label: "PLAYED")
+            statCell(value: "\(stats.totalWins)", label: "WINS")
+            if let best = stats.overallBestTime {
+                let t = Int(best)
+                statCell(value: String(format: "%d:%02d", t / 60, t % 60), label: "BEST")
             }
-            HStack(spacing: 6) {
-                Text("DAY #\(dailyStore.dayNumber)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .opacity(0.7)
-                Text("·")
-                    .opacity(0.4)
-                Text("\(dailyStore.attemptsRemaining)/\(dailyStore.maxAttempts) attempts left")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .opacity(0.7)
+            Button { showStreak = true } label: {
+                streakCell
             }
+        }
+    }
+
+    private var streakCell: some View {
+        VStack(spacing: 2) {
+            Text("\(dailyStore.currentStreak)")
+                .font(.system(size: 18, weight: .black, design: .monospaced))
+                .foregroundColor(streakCellColor)
+                .shadow(color: streakCellColor.opacity(0.6), radius: 4)
+            HStack(spacing: 3) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 8, weight: .bold))
+                Text("STREAK")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(2)
+            }
+            .foregroundColor(Color.white.opacity(0.25))
+        }
+    }
+
+    private var streakCellColor: Color {
+        let s = dailyStore.currentStreak
+        if s == 0 { return Color.white.opacity(0.25) }
+        if s < 3  { return Color(hex: "FFD700").opacity(0.7) }
+        if s < 7  { return Color(hex: "FF6B35").opacity(0.7) }
+        return Color(hex: "FF073A").opacity(0.7)
+    }
+
+    private func statCell(value: String, label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 18, weight: .black, design: .monospaced))
+                .foregroundColor(Color(hex: "00F5FF").opacity(0.7))
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundColor(Color.white.opacity(0.25))
+                .tracking(2)
+        }
+    }
+
+    // MARK: - Daily Regular button
+
+    @ViewBuilder
+    private var dailyRegularButton: some View {
+        if dailyStore.regularIsCompleted && dailyStore.canPlayRegular {
+            VStack(spacing: 10) {
+                regularCompletedBadge
+                Button { activeSession = GameSession(mode: .dailyRegular) } label: {
+                    Text("PLAY AGAIN  ·  \(dailyStore.regularAttemptsRemaining) left")
+                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                }
+                .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
+            }
+        } else if dailyStore.regularIsCompleted {
+            regularCompletedBadge
+        } else if !dailyStore.canPlayRegular {
+            noAttemptsView(accent: "00F5FF")
+        } else {
+            Button { activeSession = GameSession(mode: .dailyRegular) } label: {
+                VStack(spacing: 5) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 13, weight: .black))
+                        Text("DAILY CHALLENGE · REGULAR")
+                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                    }
+                    Text("\(dailyStore.regularAttemptsRemaining)/\(dailyStore.maxAttempts) attempts left")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .opacity(0.6)
+                }
+            }
+            .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
+        }
+    }
+
+    private var regularCompletedBadge: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 16))
+                .foregroundColor(Color(hex: "00F5FF"))
+                .shadow(color: Color(hex: "00F5FF").opacity(0.8), radius: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("REGULAR · COMPLETE")
+                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                    .foregroundColor(Color(hex: "00F5FF"))
+                if let time = dailyStore.regularCompletionTimeSeconds,
+                   let attempt = dailyStore.regularCompletionAttempt {
+                    let mins = Int(time) / 60
+                    let secs = Int(time) % 60
+                    Text(String(format: "%d:%02d  ·  attempt %d/%d", mins, secs, attempt, dailyStore.maxAttempts))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundColor(Color(hex: "00F5FF").opacity(0.55))
+                }
+            }
+            Spacer()
+            shareIconButton(regular: true, accentHex: "00F5FF")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color(hex: "0D1117"))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color(hex: "00F5FF").opacity(0.4), lineWidth: 1.5))
+        )
+    }
+
+    // MARK: - Daily Challenge button (hard)
+
+    @ViewBuilder
+    private var dailyChallengeButton: some View {
+        if dailyStore.isCompleted && dailyStore.canPlay {
+            VStack(spacing: 10) {
+                completedBadge
+                Button { activeSession = GameSession(mode: .dailyChallenge) } label: {
+                    Text("PLAY AGAIN  ·  \(dailyStore.attemptsRemaining) left")
+                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                }
+                .buttonStyle(CyberpunkButtonStyle(accentHex: "FFD700"))
+            }
+        } else if dailyStore.isCompleted {
+            completedBadge
+        } else if !dailyStore.canPlay {
+            noAttemptsView()
+        } else {
+            Button { activeSession = GameSession(mode: .dailyChallenge) } label: {
+                VStack(spacing: 5) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 13, weight: .black))
+                        Text("DAILY CHALLENGE · HARD")
+                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                    }
+                    Text("\(dailyStore.attemptsRemaining)/\(dailyStore.maxAttempts) attempts left")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .opacity(0.6)
+                }
+            }
+            .buttonStyle(CyberpunkButtonStyle(accentHex: "FFD700"))
         }
     }
 
     private var completedBadge: some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 18))
+                .font(.system(size: 16))
                 .foregroundColor(Color(hex: "39FF14"))
                 .shadow(color: Color(hex: "39FF14").opacity(0.8), radius: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text("DAY #\(dailyStore.dayNumber) COMPLETE")
-                    .font(.system(size: 14, weight: .black, design: .monospaced))
+                Text("HARD · COMPLETE")
+                    .font(.system(size: 13, weight: .black, design: .monospaced))
                     .foregroundColor(Color(hex: "39FF14"))
                 if let time = dailyStore.completionTimeSeconds,
                    let attempt = dailyStore.completionAttempt {
                     let mins = Int(time) / 60
                     let secs = Int(time) % 60
-                    Text(String(format: "%d:%02d  ·  attempt %d/%d",
-                                mins, secs, attempt, dailyStore.maxAttempts))
+                    Text(String(format: "%d:%02d  ·  attempt %d/%d", mins, secs, attempt, dailyStore.maxAttempts))
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color(hex: "39FF14").opacity(0.6))
+                        .foregroundColor(Color(hex: "39FF14").opacity(0.55))
                 }
             }
+            Spacer()
+            shareIconButton(regular: false, accentHex: "39FF14")
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(Color(hex: "0D1117"))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color(hex: "39FF14").opacity(0.4), lineWidth: 1.5)
-                )
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color(hex: "39FF14").opacity(0.4), lineWidth: 1.5))
         )
     }
 
-    private var shareButton: some View {
+    private func shareIconButton(regular: Bool, accentHex: String) -> some View {
         Button {
-            let text = dailyStore.shareText()
+            let text = dailyStore.shareText(regular: regular)
             let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
             if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                let root = scene.windows.first?.rootViewController {
@@ -164,50 +312,53 @@ struct HomeView: View {
                 root.present(av, animated: true)
             }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.up")
-                Text("SHARE RESULT")
-            }
-            .font(.system(size: 13, weight: .bold, design: .monospaced))
-            .foregroundColor(Color(hex: "39FF14"))
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(hex: "39FF14").opacity(0.12))
-                    .overlay(RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color(hex: "39FF14").opacity(0.35), lineWidth: 1))
-            )
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(Color(hex: accentHex).opacity(0.7))
+                .padding(8)
+                .background(Circle().fill(Color(hex: accentHex).opacity(0.12)))
         }
     }
 
-    private var noAttemptsView: some View {
+    private func noAttemptsView(accent: String = "FF073A") -> some View {
         HStack(spacing: 10) {
             Image(systemName: "bolt.slash.fill")
-                .foregroundColor(Color(hex: "FF073A").opacity(0.7))
+                .foregroundColor(Color(hex: accent).opacity(0.7))
             Text("NO ATTEMPTS LEFT · COME BACK TOMORROW")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(hex: "FF073A").opacity(0.7))
+                .foregroundColor(Color(hex: accent).opacity(0.7))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(Color(hex: "0D1117"))
                 .overlay(RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color(hex: "FF073A").opacity(0.25), lineWidth: 1.5))
+                    .stroke(Color(hex: accent).opacity(0.25), lineWidth: 1.5))
         )
     }
 
     // MARK: - Free Play button
 
     private var freePLayButton: some View {
-        Button { activeSession = GameSession(mode: .freePlay) } label: {
+        Button {
+            if purchases.isUnlocked {
+                activeSession = GameSession(mode: .freePlay)
+            } else {
+                showPaywall = true
+            }
+        } label: {
             HStack(spacing: 8) {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                 Text("FREE PLAY")
-                    .font(.system(size: 16, weight: .black, design: .monospaced))
+                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                if !purchases.isUnlocked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .opacity(0.6)
+                }
             }
         }
         .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
@@ -222,9 +373,10 @@ private struct CyberpunkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let accent = Color(hex: accentHex)
         configuration.label
+            .frame(maxWidth: .infinity)
             .foregroundColor(configuration.isPressed ? Color(hex: "0A0E1A") : accent)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
             .background(
                 RoundedRectangle(cornerRadius: 10)
                     .fill(configuration.isPressed ? accent : accent.opacity(0.1))

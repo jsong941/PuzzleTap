@@ -49,7 +49,7 @@ struct PathOverlayView: View {
 
         let perpX = -dy / length
         let perpY =  dx / length
-        let maxOffset = length * 0.15
+        let maxOffset = min(length * 0.15, cellSize * 0.25)
 
         var pts = [a]
         for i in 1..<segments {
