@@ -19,16 +19,7 @@ enum TileType: CaseIterable {
         }
     }
 
-    var debugLabel: String {
-        switch self {
-        case .circuit: return "CIR"
-        case .prism:   return "PRI"
-        case .core:    return "COR"
-        case .pulse:   return "PUL"
-        case .matrix:  return "MAT"
-        case .void:    return "VOI"
-        }
-    }
+
 
     var color: Color {
         switch self {

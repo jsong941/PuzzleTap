@@ -66,7 +66,6 @@ struct HomeView: View {
                         .font(.system(size: 56, weight: .black, design: .monospaced))
                         .foregroundColor(Color(hex: "00F5FF"))
                         .shadow(color: Color(hex: "00F5FF").opacity(0.7), radius: 20)
-                        .onLongPressGesture { dailyStore.resetForTesting() }
                     Text("TAP")
                         .font(.system(size: 56, weight: .black, design: .monospaced))
                         .foregroundColor(Color(hex: "BF5FFF"))

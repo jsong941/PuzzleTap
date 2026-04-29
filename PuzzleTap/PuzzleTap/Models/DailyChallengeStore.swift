@@ -121,22 +121,6 @@ class DailyChallengeStore: ObservableObject {
         }
     }
 
-    func resetForTesting() {
-        let key = Self.todayKey()
-        for suffix in ["_attempts", "_completed", "_time", "_completionAttempt",
-                       "_reg_attempts", "_reg_completed", "_reg_time", "_reg_completionAttempt"] {
-            UserDefaults.standard.removeObject(forKey: key + suffix)
-        }
-        attemptsUsed = 0; isCompleted = false; completionTimeSeconds = nil; completionAttempt = nil
-        regularAttemptsUsed = 0; regularIsCompleted = false; regularCompletionTimeSeconds = nil; regularCompletionAttempt = nil
-        currentStreak = 0; longestStreak = 0; lastWinDate = ""
-        regularCurrentStreak = 0; regularLongestStreak = 0; regularLastWinDate = ""
-        for key in [Self.kCurrentStreak, Self.kLongestStreak, Self.kLastWinDate,
-                    Self.kRegularCurrentStreak, Self.kRegularLongestStreak, Self.kRegularLastWinDate] {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
-    }
-
     func recordCompletion(timeSeconds: Double, regular: Bool = false) {
         let key = Self.todayKey()
         if regular {

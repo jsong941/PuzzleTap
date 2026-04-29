@@ -82,7 +82,7 @@ struct GameView: View {
                 .animation(.spring(duration: 0.2), value: viewModel.showPenalty)
                 .allowsHitTesting(false)
         }
-        .onChange(of: viewModel.isGameWon) { won in
+        .onChange(of: viewModel.isGameWon) { _, won in
             guard won else { return }
             flashColor = Color(hex: "39FF14")
             flashOpacity = 0.45
@@ -90,7 +90,7 @@ struct GameView: View {
                 withAnimation(.easeOut(duration: 0.7)) { flashOpacity = 0 }
             }
         }
-        .onChange(of: viewModel.isGameOver) { over in
+        .onChange(of: viewModel.isGameOver) { _, over in
             guard over else { return }
             flashColor = Color(hex: "FF073A")
             flashOpacity = 0.4

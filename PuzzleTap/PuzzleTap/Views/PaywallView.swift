@@ -114,7 +114,7 @@ struct PaywallView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color(hex: "0A0E1A").ignoresSafeArea())
-        .onChange(of: purchases.isUnlocked) { unlocked in
+        .onChange(of: purchases.isUnlocked) { _, unlocked in
             if unlocked { onUnlocked() }
         }
     }
