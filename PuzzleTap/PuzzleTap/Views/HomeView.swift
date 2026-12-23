@@ -369,7 +369,7 @@ struct HomeView: View {
         )
     }
 
-    // MARK: - Free Play button
+    // MARK: - Endless button
 
     private var freePLayButton: some View {
         Button {
@@ -382,7 +382,7 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 Image(systemName: "shuffle")
                     .font(.system(size: 13, weight: .bold))
-                Text("FREE PLAY")
+                Text("ENDLESS")
                     .font(.system(size: 13, weight: .black, design: .monospaced))
                 if !purchases.isUnlocked {
                     Image(systemName: "lock.fill")
@@ -392,7 +392,7 @@ struct HomeView: View {
             }
         }
         .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
-        .accessibilityLabel(purchases.isUnlocked ? "Free Play" : "Free Play, locked")
+        .accessibilityLabel(purchases.isUnlocked ? "Endless" : "Endless, locked")
     }
 }
 

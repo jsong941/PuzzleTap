@@ -134,7 +134,7 @@ struct GameView: View {
                         Image(systemName: "pause.fill")
                             .font(.system(size: 13, weight: .bold))
                         Text(viewModel.mode == .dailyChallenge ? "CHALLENGE · HARD" :
-                             viewModel.mode == .dailyRegular   ? "CHALLENGE · REG"  : "FREE PLAY")
+                             viewModel.mode == .dailyRegular   ? "CHALLENGE · REG"  : "ENDLESS")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                     }
                     .foregroundColor(Color(hex: "00F5FF").opacity(0.8))
@@ -154,7 +154,7 @@ struct GameView: View {
                 color: Color(hex: "BF5FFF")
             )
 
-            // Right: elapsed time (free play) or countdown (daily)
+            // Right: elapsed time (Endless) or countdown (daily)
             HStack {
                 Spacer()
                 hudPill(value: timeHUDValue, suffix: timeHUDSuffix, color: timeHUDColor)

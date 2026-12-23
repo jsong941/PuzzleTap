@@ -20,7 +20,7 @@ struct PaywallView: View {
                         .foregroundColor(Color(hex: "00F5FF"))
                         .shadow(color: Color(hex: "00F5FF").opacity(0.7), radius: 20)
 
-                    Text("FREE PLAY")
+                    Text("ENDLESS")
                         .font(.system(size: 32, weight: .black, design: .monospaced))
                         .foregroundColor(Color(hex: "00F5FF"))
                         .shadow(color: Color(hex: "00F5FF").opacity(0.6), radius: 16)
@@ -56,7 +56,7 @@ struct PaywallView: View {
                                 .frame(height: 52)
                         } else {
                             VStack(spacing: 2) {
-                                Text("UNLOCK FREE PLAY")
+                                Text("UNLOCK ENDLESS")
                                     .font(.system(size: 16, weight: .black, design: .monospaced))
                                 if let price = purchases.product?.displayPrice {
                                     Text(price)
@@ -145,7 +145,7 @@ struct PaywallView: View {
         statusMessage = nil
         do {
             if try await purchases.purchase() == .pending {
-                statusMessage = "Purchase is waiting for approval. Free Play unlocks once it's approved."
+                statusMessage = "Purchase is waiting for approval. Endless unlocks once it's approved."
             }
         } catch {
             statusMessage = error.localizedDescription

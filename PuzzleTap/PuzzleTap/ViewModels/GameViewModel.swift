@@ -223,22 +223,28 @@ class GameViewModel: ObservableObject {
     private var shuffleNoticeEndsAt: Double = 0
     private let pathFinder: PathFinder
 
-    init(mode: GameMode = .freePlay) {
+    private let daily: DailyChallengeStore
+    private let stats: StatsStore
+    // Set on daily boards, so the same moves lead to the same reshuffles for everyone.
+    private var reshuffleRNG: SeededRNG?
+
+    init(mode: GameMode = .freePlay, daily: DailyChallengeStore? = nil, stats: StatsStore? = nil) {
         self.mode = mode
+        self.daily = daily ?? .shared
+        self.stats = stats ?? .shared
         pathFinder = PathFinder(rows: rows, cols: cols)
         startGame()
     }
 
     private func startGame() {
-        let store = DailyChallengeStore.shared
-        StatsStore.shared.recordGameStart()
+        stats.recordGameStart()
         switch mode {
         case .dailyChallenge:
-            store.recordAttemptStart()
-            setupBoard(seed: store.daySeed &+ UInt64(store.attemptsUsed))
+            daily.recordAttemptStart()
+            setupBoard(seed: daily.daySeed &+ UInt64(daily.attemptsUsed))
         case .dailyRegular:
-            store.recordAttemptStart(regular: true)
-            setupBoard(seed: store.daySeed &+ 1000 &+ UInt64(store.regularAttemptsUsed))
+            daily.recordAttemptStart(regular: true)
+            setupBoard(seed: daily.daySeed &+ 1000 &+ UInt64(daily.regularAttemptsUsed))
         case .freePlay:
             setupBoard()
         }
@@ -255,7 +261,7 @@ class GameViewModel: ObservableObject {
         let shapeIdx: Int
         if seed != nil {
             // Rotate shapes 1-7 by day number
-            let day = DailyChallengeStore.shared.dayNumber
+            let day = daily.dayNumber
             shapeIdx = (day - 1) % 7 + 1
         } else {
             shapeIdx = Int.random(in: 0..<Self.allShapes.count)
@@ -311,8 +317,9 @@ class GameViewModel: ObservableObject {
                     positionsByType[tile.type, default: []].append(Position(row: r, col: c))
                 }
             }
-            for (type, positions) in positionsByType {
-                guard let decoy = decoyMap[type] else { continue }
+            // Dictionary order changes on every launch, which would give each player different decoys.
+            for type in TileType.allCases {
+                guard let positions = positionsByType[type], let decoy = decoyMap[type] else { continue }
                 var shuffled = positions
                 for i in stride(from: shuffled.count - 1, through: 1, by: -1) {
                     let j = Int(rng.next() % UInt64(i + 1))
@@ -333,6 +340,7 @@ class GameViewModel: ObservableObject {
             }
         }
 
+        reshuffleRNG = seed.map { SeededRNG(seed: $0 &+ 500_000) }
         board = newBoard
     }
 
@@ -356,7 +364,7 @@ class GameViewModel: ObservableObject {
             .sink { [weak self] now in self?.tick(now) }
     }
 
-    private func tick(_ now: Date) {
+    func tick(_ now: Date) {
         guard isInProgress, !isPaused else { return }
         let delta = max(0, now.timeIntervalSince(lastTick ?? now))
         lastTick = now
@@ -416,7 +424,7 @@ class GameViewModel: ObservableObject {
             return
         }
 
-        // Both daily tiers use penalty system; free play just deselects
+        // Both daily tiers use penalty system; Endless just deselects
         if mode.isDaily {
             applyPenalty()
         } else {
@@ -490,9 +498,9 @@ class GameViewModel: ObservableObject {
         if isBoardCleared() {
             score = max(0, 10_000 - Int(elapsedTime) * 20)
             if mode.isDaily {
-                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime, regular: mode == .dailyRegular)
+                daily.recordCompletion(timeSeconds: elapsedTime, regular: mode == .dailyRegular)
             }
-            StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
+            stats.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             isGameWon = true
             isPaused = false
@@ -530,7 +538,11 @@ class GameViewModel: ObservableObject {
         // Some arrangement always has a move: the first two tiles in raster order can always connect.
         var shuffled = board
         repeat {
-            tiles.shuffle()
+            if reshuffleRNG != nil {
+                tiles.shuffle(using: &reshuffleRNG!)
+            } else {
+                tiles.shuffle()
+            }
             for (i, pos) in positions.enumerated() {
                 shuffled[pos.row][pos.col] = tiles[i]
             }
@@ -551,11 +563,10 @@ class GameViewModel: ObservableObject {
     }
 
     private func recordFailureIfOutOfAttempts() {
-        let store = DailyChallengeStore.shared
-        if mode == .dailyChallenge, !store.isCompleted, store.attemptsRemaining == 0 {
-            store.recordStreakFailure()
-        } else if mode == .dailyRegular, !store.regularIsCompleted, store.regularAttemptsRemaining == 0 {
-            store.recordStreakFailure(regular: true)
+        if mode == .dailyChallenge, !daily.isCompleted, daily.attemptsRemaining == 0 {
+            daily.recordStreakFailure()
+        } else if mode == .dailyRegular, !daily.regularIsCompleted, daily.regularAttemptsRemaining == 0 {
+            daily.recordStreakFailure(regular: true)
         }
     }
 

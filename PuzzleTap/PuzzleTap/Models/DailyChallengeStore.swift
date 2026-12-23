@@ -12,58 +12,50 @@ class DailyChallengeStore: ObservableObject {
     @Published private(set) var isCompleted: Bool = false
     @Published private(set) var completionTimeSeconds: Double? = nil
     @Published private(set) var completionAttempt: Int? = nil
-    @Published private(set) var currentStreak: Int = 0
-    @Published private(set) var longestStreak: Int = 0
-    private(set) var lastWinDate: String = ""
+    @Published private var hardStreak = StreakRecord()
+    var currentStreak: Int { hardStreak.current }
+    var longestStreak: Int { hardStreak.longest }
 
     // MARK: - Regular tier
     @Published private(set) var regularAttemptsUsed: Int = 0
     @Published private(set) var regularIsCompleted: Bool = false
     @Published private(set) var regularCompletionTimeSeconds: Double? = nil
     @Published private(set) var regularCompletionAttempt: Int? = nil
-    @Published private(set) var regularCurrentStreak: Int = 0
-    @Published private(set) var regularLongestStreak: Int = 0
-    private(set) var regularLastWinDate: String = ""
+    @Published private var regularStreak = StreakRecord()
+    var regularCurrentStreak: Int { regularStreak.current }
+    var regularLongestStreak: Int { regularStreak.longest }
 
-    private static let kCurrentStreak        = "streak_current"
-    private static let kLongestStreak        = "streak_longest"
-    private static let kLastWinDate          = "streak_lastWinDate"
-    private static let kRegularCurrentStreak = "streak_reg_current"
-    private static let kRegularLongestStreak = "streak_reg_longest"
-    private static let kRegularLastWinDate   = "streak_reg_lastWinDate"
+    private static let hardStreakKey = "streak"
+    private static let regularStreakKey = "streak_reg"
+
+    private let defaults: UserDefaults
+    private let cloud: CloudStorage
+    private let now: () -> Date
 
     // The day the published state belongs to. A game that runs past midnight still counts for this day.
-    private var loadedDay = Date()
+    private var loadedDay: Date
 
-    private init() { load() }
-
-    func refreshIfNewDay() {
-        guard Self.dayString(Date()) != today else { return }
-        loadedDay = Date()
+    init(defaults: UserDefaults = .standard,
+         cloud: CloudStorage = NSUbiquitousKeyValueStore.default,
+         now: @escaping () -> Date = { Date() }) {
+        self.defaults = defaults
+        self.cloud = cloud
+        self.now = now
+        loadedDay = now()
         load()
     }
 
-    // MARK: - Persistence keys (date-scoped so state resets each day)
-
-    // Fixed Gregorian calendar: device calendars such as Buddhist or Hebrew would otherwise
-    // change the daily seed, the day number and the storage keys.
-    private static let calendar = Calendar(identifier: .gregorian)
-
-    private static func format(_ date: Date, _ dateFormat: String) -> String {
-        let f = DateFormatter()
-        f.calendar = calendar
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = dateFormat
-        return f.string(from: date)
+    func refreshIfNewDay() {
+        let date = now()
+        guard GameDay.format(date) != today else { return }
+        loadedDay = date
+        load()
     }
 
-    private static func dayString(_ date: Date) -> String { format(date, "yyyyMMdd") }
+    // MARK: - Persistence (date-scoped keys so state resets each day)
 
-    private var storageKey: String { "daily_\(Self.format(loadedDay, "yyyy-MM-dd"))" }
-    private var today: String { Self.dayString(loadedDay) }
-    private var yesterday: String {
-        Self.dayString(Self.calendar.date(byAdding: .day, value: -1, to: loadedDay)!)
-    }
+    private var storageKey: String { "daily_\(GameDay.format(loadedDay, "yyyy-MM-dd"))" }
+    private var today: String { GameDay.format(loadedDay) }
 
     var daySeed: UInt64 { UInt64(today)! }
 
@@ -71,36 +63,56 @@ class DailyChallengeStore: ObservableObject {
         let key = storageKey
 
         // Hard tier
-        attemptsUsed = UserDefaults.standard.integer(forKey: "\(key)_attempts")
-        isCompleted = UserDefaults.standard.bool(forKey: "\(key)_completed")
-        let t = UserDefaults.standard.double(forKey: "\(key)_time")
+        attemptsUsed = defaults.integer(forKey: "\(key)_attempts")
+        isCompleted = defaults.bool(forKey: "\(key)_completed")
+        let t = defaults.double(forKey: "\(key)_time")
         completionTimeSeconds = t > 0 ? t : nil
-        let a = UserDefaults.standard.integer(forKey: "\(key)_completionAttempt")
+        let a = defaults.integer(forKey: "\(key)_completionAttempt")
         completionAttempt = a > 0 ? a : nil
 
-        currentStreak = UserDefaults.standard.integer(forKey: Self.kCurrentStreak)
-        longestStreak = UserDefaults.standard.integer(forKey: Self.kLongestStreak)
-        lastWinDate   = UserDefaults.standard.string(forKey: Self.kLastWinDate) ?? ""
-        if !lastWinDate.isEmpty && lastWinDate != today && lastWinDate != yesterday {
-            currentStreak = 0
-            UserDefaults.standard.set(0, forKey: Self.kCurrentStreak)
-        }
-
         // Regular tier
-        regularAttemptsUsed = UserDefaults.standard.integer(forKey: "\(key)_reg_attempts")
-        regularIsCompleted = UserDefaults.standard.bool(forKey: "\(key)_reg_completed")
-        let rt = UserDefaults.standard.double(forKey: "\(key)_reg_time")
+        regularAttemptsUsed = defaults.integer(forKey: "\(key)_reg_attempts")
+        regularIsCompleted = defaults.bool(forKey: "\(key)_reg_completed")
+        let rt = defaults.double(forKey: "\(key)_reg_time")
         regularCompletionTimeSeconds = rt > 0 ? rt : nil
-        let ra = UserDefaults.standard.integer(forKey: "\(key)_reg_completionAttempt")
+        let ra = defaults.integer(forKey: "\(key)_reg_completionAttempt")
         regularCompletionAttempt = ra > 0 ? ra : nil
 
-        regularCurrentStreak = UserDefaults.standard.integer(forKey: Self.kRegularCurrentStreak)
-        regularLongestStreak = UserDefaults.standard.integer(forKey: Self.kRegularLongestStreak)
-        regularLastWinDate   = UserDefaults.standard.string(forKey: Self.kRegularLastWinDate) ?? ""
-        if !regularLastWinDate.isEmpty && regularLastWinDate != today && regularLastWinDate != yesterday {
-            regularCurrentStreak = 0
-            UserDefaults.standard.set(0, forKey: Self.kRegularCurrentStreak)
+        hardStreak = loadStreak(Self.hardStreakKey)
+        regularStreak = loadStreak(Self.regularStreakKey)
+        mergeCloud()
+    }
+
+    private func loadStreak(_ key: String) -> StreakRecord {
+        StreakRecord(
+            current: defaults.integer(forKey: "\(key)_current"),
+            longest: defaults.integer(forKey: "\(key)_longest"),
+            lastWin: defaults.string(forKey: "\(key)_lastWinDate") ?? ""
+        )
+    }
+
+    private func save(_ streak: StreakRecord, _ key: String) {
+        defaults.set(streak.current, forKey: "\(key)_current")
+        defaults.set(streak.longest, forKey: "\(key)_longest")
+        defaults.set(streak.lastWin, forKey: "\(key)_lastWinDate")
+        if !streak.lastWin.isEmpty, StreakRecord(cloudValue: cloud.object(forKey: key)) != streak {
+            cloud.set(streak.cloudValue, forKey: key)
         }
+    }
+
+    func mergeCloud() {
+        hardStreak = mergedWithCloud(hardStreak, Self.hardStreakKey)
+        regularStreak = mergedWithCloud(regularStreak, Self.regularStreakKey)
+    }
+
+    private func mergedWithCloud(_ local: StreakRecord, _ key: String) -> StreakRecord {
+        var result = local
+        if let remote = StreakRecord(cloudValue: cloud.object(forKey: key)) {
+            result = local.merged(with: remote)
+        }
+        result.expire(asOf: today)
+        save(result, key)
+        return result
     }
 
     // MARK: - State queries
@@ -112,7 +124,7 @@ class DailyChallengeStore: ObservableObject {
 
     // Day number starting from launch date (April 24 2026 = Day 1)
     var dayNumber: Int {
-        let cal = Self.calendar
+        let cal = GameDay.calendar
         guard let epoch = cal.date(from: DateComponents(year: 2026, month: 4, day: 24)) else { return 1 }
         return max(1, (cal.dateComponents([.day], from: epoch, to: loadedDay).day ?? 0) + 1)
     }
@@ -125,11 +137,11 @@ class DailyChallengeStore: ObservableObject {
         if regular {
             guard canPlayRegular else { return }
             regularAttemptsUsed += 1
-            UserDefaults.standard.set(regularAttemptsUsed, forKey: "\(key)_reg_attempts")
+            defaults.set(regularAttemptsUsed, forKey: "\(key)_reg_attempts")
         } else {
             guard canPlay else { return }
             attemptsUsed += 1
-            UserDefaults.standard.set(attemptsUsed, forKey: "\(key)_attempts")
+            defaults.set(attemptsUsed, forKey: "\(key)_attempts")
         }
     }
 
@@ -140,55 +152,39 @@ class DailyChallengeStore: ObservableObject {
             regularIsCompleted = true
             regularCompletionTimeSeconds = timeSeconds
             regularCompletionAttempt = regularAttemptsUsed
-            UserDefaults.standard.set(true, forKey: "\(key)_reg_completed")
-            UserDefaults.standard.set(timeSeconds, forKey: "\(key)_reg_time")
-            UserDefaults.standard.set(regularAttemptsUsed, forKey: "\(key)_reg_completionAttempt")
+            defaults.set(true, forKey: "\(key)_reg_completed")
+            defaults.set(timeSeconds, forKey: "\(key)_reg_time")
+            defaults.set(regularAttemptsUsed, forKey: "\(key)_reg_completionAttempt")
             recordStreakWin(regular: true)
         } else {
             guard !isCompleted else { return }
             isCompleted = true
             completionTimeSeconds = timeSeconds
             completionAttempt = attemptsUsed
-            UserDefaults.standard.set(true, forKey: "\(key)_completed")
-            UserDefaults.standard.set(timeSeconds, forKey: "\(key)_time")
-            UserDefaults.standard.set(attemptsUsed, forKey: "\(key)_completionAttempt")
+            defaults.set(true, forKey: "\(key)_completed")
+            defaults.set(timeSeconds, forKey: "\(key)_time")
+            defaults.set(attemptsUsed, forKey: "\(key)_completionAttempt")
             recordStreakWin()
         }
     }
 
-    func recordStreakWin(regular: Bool = false) {
+    private func recordStreakWin(regular: Bool = false) {
         if regular {
-            guard regularLastWinDate != today else { return }
-            regularCurrentStreak = (regularLastWinDate == yesterday) ? regularCurrentStreak + 1 : 1
-            if regularCurrentStreak > regularLongestStreak {
-                regularLongestStreak = regularCurrentStreak
-                UserDefaults.standard.set(regularLongestStreak, forKey: Self.kRegularLongestStreak)
-            }
-            regularLastWinDate = today
-            UserDefaults.standard.set(regularCurrentStreak, forKey: Self.kRegularCurrentStreak)
-            UserDefaults.standard.set(today, forKey: Self.kRegularLastWinDate)
+            regularStreak.recordWin(on: today)
+            save(regularStreak, Self.regularStreakKey)
         } else {
-            guard lastWinDate != today else { return }
-            currentStreak = (lastWinDate == yesterday) ? currentStreak + 1 : 1
-            if currentStreak > longestStreak {
-                longestStreak = currentStreak
-                UserDefaults.standard.set(longestStreak, forKey: Self.kLongestStreak)
-            }
-            lastWinDate = today
-            UserDefaults.standard.set(currentStreak, forKey: Self.kCurrentStreak)
-            UserDefaults.standard.set(today, forKey: Self.kLastWinDate)
+            hardStreak.recordWin(on: today)
+            save(hardStreak, Self.hardStreakKey)
         }
     }
 
     func recordStreakFailure(regular: Bool = false) {
         if regular {
-            guard regularCurrentStreak > 0 else { return }
-            regularCurrentStreak = 0
-            UserDefaults.standard.set(0, forKey: Self.kRegularCurrentStreak)
+            regularStreak.recordFailure(on: today)
+            save(regularStreak, Self.regularStreakKey)
         } else {
-            guard currentStreak > 0 else { return }
-            currentStreak = 0
-            UserDefaults.standard.set(0, forKey: Self.kCurrentStreak)
+            hardStreak.recordFailure(on: today)
+            save(hardStreak, Self.hardStreakKey)
         }
     }
 

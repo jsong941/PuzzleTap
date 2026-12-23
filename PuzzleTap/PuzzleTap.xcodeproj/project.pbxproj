@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		954EEFA22F933657007681E0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 954EEF182F933657007681E0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 954EEF1F2F933657007681E0;
+			remoteInfo = PuzzleTap;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		954EEF202F933657007681E0 /* PuzzleTap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PuzzleTap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		954EEFA12F933657007681E0 /* PuzzleTapTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PuzzleTapTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +27,22 @@
 			path = PuzzleTap;
 			sourceTree = "<group>";
 		};
+		954EEFA32F933657007681E0 /* PuzzleTapTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PuzzleTapTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		954EEF1D2F933657007681E0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		954EEFA42F933657007681E0 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				954EEF222F933657007681E0 /* PuzzleTap */,
+				954EEFA32F933657007681E0 /* PuzzleTapTests */,
 				954EEF212F933657007681E0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				954EEF202F933657007681E0 /* PuzzleTap.app */,
+				954EEFA12F933657007681E0 /* PuzzleTapTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +95,29 @@
 			productReference = 954EEF202F933657007681E0 /* PuzzleTap.app */;
 			productType = "com.apple.product-type.application";
 		};
+		954EEFA72F933657007681E0 /* PuzzleTapTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 954EEFA82F933657007681E0 /* Build configuration list for PBXNativeTarget "PuzzleTapTests" */;
+			buildPhases = (
+				954EEFA62F933657007681E0 /* Sources */,
+				954EEFA42F933657007681E0 /* Frameworks */,
+				954EEFA52F933657007681E0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				954EEFA92F933657007681E0 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				954EEFA32F933657007681E0 /* PuzzleTapTests */,
+			);
+			name = PuzzleTapTests;
+			packageProductDependencies = (
+			);
+			productName = PuzzleTapTests;
+			productReference = 954EEFA12F933657007681E0 /* PuzzleTapTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +130,10 @@
 				TargetAttributes = {
 					954EEF1F2F933657007681E0 = {
 						CreatedOnToolsVersion = 26.4;
+					};
+					954EEFA72F933657007681E0 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 954EEF1F2F933657007681E0;
 					};
 				};
 			};
@@ -100,12 +152,20 @@
 			projectRoot = "";
 			targets = (
 				954EEF1F2F933657007681E0 /* PuzzleTap */,
+				954EEFA72F933657007681E0 /* PuzzleTapTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		954EEF1E2F933657007681E0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		954EEFA52F933657007681E0 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +182,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		954EEFA62F933657007681E0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		954EEFA92F933657007681E0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 954EEF1F2F933657007681E0 /* PuzzleTap */;
+			targetProxy = 954EEFA22F933657007681E0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		954EEF292F933658007681E0 /* Debug */ = {
@@ -178,7 +253,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -236,7 +311,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -251,6 +326,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PuzzleTap/PuzzleTap.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7M824L75G4;
@@ -284,6 +360,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PuzzleTap/PuzzleTap.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7M824L75G4;
@@ -312,6 +389,46 @@
 			};
 			name = Release;
 		};
+		954EEFAA2F933657007681E0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7M824L75G4;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jae.PuzzleTapTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PuzzleTap.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PuzzleTap";
+			};
+			name = Debug;
+		};
+		954EEFAB2F933657007681E0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7M824L75G4;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jae.PuzzleTapTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PuzzleTap.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PuzzleTap";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -329,6 +446,15 @@
 			buildConfigurations = (
 				954EEF2C2F933658007681E0 /* Debug */,
 				954EEF2D2F933658007681E0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		954EEFA82F933657007681E0 /* Build configuration list for PBXNativeTarget "PuzzleTapTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				954EEFAA2F933657007681E0 /* Debug */,
+				954EEFAB2F933657007681E0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
