@@ -16,6 +16,7 @@ enum GameMode: Identifiable, Equatable {
     }
 
     var isDaily: Bool { self != .freePlay }
+    var dailyTimeLimit: Double { self == .dailyRegular ? 120 : 90 }
 }
 
 @MainActor
@@ -23,7 +24,7 @@ class GameViewModel: ObservableObject {
     // MARK: - Constants
     let rows = 7
     let cols = 12
-    var dailyTimeLimit: Double { mode == .dailyRegular ? 35.0 : 45.0 }
+    var dailyTimeLimit: Double { mode.dailyTimeLimit }
     let streakWindow: Double = 4.0
     let maxMultiplier = 8
     let dissolveDuration: Double = 0.22

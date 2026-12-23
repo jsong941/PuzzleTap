@@ -250,7 +250,7 @@ struct TutorialView: View {
             )
             .accessibilityHidden(true)
         } rows: {
-            tutorialRow(icon: "timer",                         color: "FFD700", text: "Beat the clock: 35s Regular, 45s Hard")
+            tutorialRow(icon: "timer",                         color: "FFD700", text: "Beat the clock: \(Int(GameMode.dailyRegular.dailyTimeLimit))s Regular, \(Int(GameMode.dailyChallenge.dailyTimeLimit))s Hard")
             tutorialRow(icon: "exclamationmark.triangle.fill", color: "FF073A", text: "A wrong pair freezes you for 2s. Two end the game")
             tutorialRow(icon: "theatermasks.fill",             color: "BF5FFF", text: "Hard has decoys: the icon lies, the border color doesn't")
         }

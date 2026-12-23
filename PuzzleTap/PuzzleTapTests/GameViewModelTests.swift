@@ -85,10 +85,15 @@ struct GameViewModelTests {
     }
 
     @Test func timeLimitEndsDailyButNotEndless() {
-        let daily = TestDevice().game(.dailyRegular), endless = TestDevice().game(.freePlay)
-        daily.advance(36)
+        for (mode, limit) in [(GameMode.dailyRegular, 120.0), (.dailyChallenge, 90.0)] {
+            let daily = TestDevice().game(mode)
+            daily.advance(limit - 1)
+            #expect(daily.isInProgress)
+            daily.advance(1.1)
+            #expect(daily.gameOverReason == "TIME'S UP")
+        }
+        let endless = TestDevice().game(.freePlay)
         endless.advance(3_600)
-        #expect(daily.gameOverReason == "TIME'S UP")
         #expect(endless.isInProgress)
     }
 
@@ -97,7 +102,7 @@ struct GameViewModelTests {
         let store = device.daily()
         let game = GameViewModel(mode: .dailyRegular, daily: store, stats: device.stats())
         game.place([(2, 2, .core), (2, 5, .core)])
-        game.advance(34.9)
+        game.advance(game.dailyTimeLimit - 0.1)
         game.tap(2, 2)
         game.tap(2, 5)
         game.tick(Date().addingTimeInterval(60))

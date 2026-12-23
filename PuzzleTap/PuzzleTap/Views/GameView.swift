@@ -43,8 +43,8 @@ struct GameView: View {
     private var timeHUDColor: Color {
         guard viewModel.mode.isDaily else { return Color(hex: "FFD700") }
         let t = viewModel.dailyTimeRemaining
-        if t < 7 { return Color(hex: "FF073A") }
-        if t < 15 { return Color(hex: "FFD700") }
+        if t < 10 { return Color(hex: "FF073A") }
+        if t < 30 { return Color(hex: "FFD700") }
         return Color(hex: "39FF14")
     }
 
