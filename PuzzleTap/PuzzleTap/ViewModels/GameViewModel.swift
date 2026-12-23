@@ -23,11 +23,12 @@ class GameViewModel: ObservableObject {
     // MARK: - Constants
     let rows = 7
     let cols = 12
-    let totalTime: Double = 120.0
     var dailyTimeLimit: Double { mode == .dailyRegular ? 35.0 : 45.0 }
     let streakWindow: Double = 4.0
     let maxMultiplier = 8
     let dissolveDuration: Double = 0.22
+    let penaltyFreeze: Double = 2.0
+    let shuffleNoticeDuration: Double = 1.6
 
     let mode: GameMode
 
@@ -195,46 +196,53 @@ class GameViewModel: ObservableObject {
     @Published var score: Int = 0
     @Published var streak: Int = 0
     @Published var multiplier: Int = 1
-    @Published var timeRemaining: Double = 120.0
     @Published var elapsedTime: Double = 0
     @Published var isGameOver: Bool = false
     @Published var isGameWon: Bool = false
+    @Published private(set) var isPaused: Bool = false
+    @Published private(set) var gameOverReason: String = ""
     @Published var selectedPosition: Position? = nil
     @Published var currentPath: GamePath? = nil
     @Published var showPath: Bool = false
     @Published var dissolvingPositions: Set<Position> = []
-    @Published var isPenalized: Bool = false
-    @Published var showPenalty: Bool = false
+    @Published private(set) var isPenalized: Bool = false
+    @Published private(set) var showShuffleNotice: Bool = false
     @Published var penaltyCount: Int = 0
 
     var dailyTimeRemaining: Double { max(0, dailyTimeLimit - elapsedTime) }
+    var isInProgress: Bool { !isGameOver && !isGameWon }
 
     // MARK: - Private
     private var timerCancellable: AnyCancellable?
     private var boardGeneration: Int = 0
     private var lastMatchTime: Date? = nil
+    private var lastTick: Date? = nil
+    private var pathGeneration: Int = 0
+    // Measured in elapsedTime so pausing can't be used to wait out a freeze.
+    private var penaltyEndsAt: Double = 0
+    private var shuffleNoticeEndsAt: Double = 0
     private let pathFinder: PathFinder
 
     init(mode: GameMode = .freePlay) {
         self.mode = mode
         pathFinder = PathFinder(rows: rows, cols: cols)
-        if mode == .dailyChallenge {
-            DailyChallengeStore.shared.recordAttemptStart()
-            StatsStore.shared.recordGameStart()
-            let attemptSeed = Self.todaySeed() &+ UInt64(DailyChallengeStore.shared.attemptsUsed)
-            setupBoard(seed: attemptSeed)
-            startElapsedTimer()
-        } else if mode == .dailyRegular {
-            DailyChallengeStore.shared.recordAttemptStart(regular: true)
-            StatsStore.shared.recordGameStart()
-            let attemptSeed = Self.todaySeed() &+ 1000 &+ UInt64(DailyChallengeStore.shared.regularAttemptsUsed)
-            setupBoard(seed: attemptSeed)
-            startElapsedTimer()
-        } else {
-            StatsStore.shared.recordGameStart()
+        startGame()
+    }
+
+    private func startGame() {
+        let store = DailyChallengeStore.shared
+        StatsStore.shared.recordGameStart()
+        switch mode {
+        case .dailyChallenge:
+            store.recordAttemptStart()
+            setupBoard(seed: store.daySeed &+ UInt64(store.attemptsUsed))
+        case .dailyRegular:
+            store.recordAttemptStart(regular: true)
+            setupBoard(seed: store.daySeed &+ 1000 &+ UInt64(store.regularAttemptsUsed))
+        case .freePlay:
             setupBoard()
-            startElapsedTimer()
         }
+        startElapsedTimer()
     }
 
     deinit {
@@ -242,14 +250,6 @@ class GameViewModel: ObservableObject {
     }
 
     // MARK: - Board Setup
-
-    static func todaySeed() -> UInt64 {
-        let f = DateFormatter()
-        f.dateFormat = "yyyyMMdd"
-        let str = f.string(from: Date())
-        return UInt64(str) ?? 20260101
-    }
-
 
     func setupBoard(seed: UInt64? = nil) {
         let shapeIdx: Int
@@ -348,39 +348,49 @@ class GameViewModel: ObservableObject {
 
     // MARK: - Timers
 
-    func startTimer() {
+    private func startElapsedTimer() {
         timerCancellable?.cancel()
+        lastTick = Date()
         timerCancellable = Timer.publish(every: 0.1, on: .main, in: .common)
             .autoconnect()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.elapsedTime += 0.1
-                if self.timeRemaining > 0.1 {
-                    self.timeRemaining -= 0.1
-                } else {
-                    self.timeRemaining = 0
-                    self.endGame()
-                }
-            }
+            .sink { [weak self] now in self?.tick(now) }
     }
 
-    func startElapsedTimer() {
+    private func tick(_ now: Date) {
+        guard isInProgress, !isPaused else { return }
+        let delta = max(0, now.timeIntervalSince(lastTick ?? now))
+        lastTick = now
+        // The last pair is already matched and only animating out; the clock stops at the match.
+        guard !isBoardCleared(ignoringDissolving: true) else { return }
+
+        elapsedTime += delta
+        if isPenalized, elapsedTime >= penaltyEndsAt { isPenalized = false }
+        if showShuffleNotice, elapsedTime >= shuffleNoticeEndsAt { showShuffleNotice = false }
+        if mode.isDaily, elapsedTime >= dailyTimeLimit {
+            endGame(reason: "TIME'S UP")
+        }
+    }
+
+    func pause() {
+        guard isInProgress else { return }
+        isPaused = true
+        lastTick = nil
+    }
+
+    func resume() {
+        lastTick = Date()
+        isPaused = false
+    }
+
+    func quit() {
         timerCancellable?.cancel()
-        timerCancellable = Timer.publish(every: 0.1, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                guard let self, !self.isGameOver, !self.isGameWon else { return }
-                self.elapsedTime += 0.1
-                if self.mode.isDaily, self.elapsedTime >= self.dailyTimeLimit {
-                    self.endGame()
-                }
-            }
+        if isInProgress { recordFailureIfOutOfAttempts() }
     }
 
     // MARK: - Tile Interaction
 
     func tileTapped(at position: Position) {
-        guard !isGameOver, !isGameWon, !isPenalized else { return }
+        guard isInProgress, !isPaused, !isPenalized else { return }
         guard !dissolvingPositions.contains(position) else { return }
         guard let tappedTile = board[position.row][position.col] else { return }
 
@@ -401,7 +411,7 @@ class GameViewModel: ObservableObject {
         }
 
         if selectedTile.type == tappedTile.type,
-           let path = pathFinder.findPath(from: selected, to: position, board: board) {
+           let path = pathFinder.findPath(from: selected, to: position, board: boardWithoutDissolving()) {
             initiateMatch(from: selected, to: position, path: path)
             return
         }
@@ -424,17 +434,19 @@ class GameViewModel: ObservableObject {
         penaltyCount += 1
 
         if penaltyCount >= 2 {
-            endGame()
+            endGame(reason: "2 PENALTIES")
             return
         }
 
+        penaltyEndsAt = elapsedTime + penaltyFreeze
         isPenalized = true
-        showPenalty = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            guard let self else { return }
-            self.showPenalty = false
-            self.isPenalized = false
-        }
+    }
+
+    // Matched tiles stay on the board while they animate out but must not block a fast next match.
+    private func boardWithoutDissolving() -> [[Tile?]] {
+        var result = board
+        for pos in dissolvingPositions { result[pos.row][pos.col] = nil }
+        return result
     }
 
     private func initiateMatch(from pos1: Position, to pos2: Position, path: GamePath) {
@@ -452,9 +464,12 @@ class GameViewModel: ObservableObject {
 
         currentPath = path
         showPath = true
+        pathGeneration += 1
+        let pathGen = pathGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.showPath = false
-            self?.currentPath = nil
+            guard let self, self.pathGeneration == pathGen else { return }
+            self.showPath = false
+            self.currentPath = nil
         }
 
         dissolvingPositions.insert(pos1)
@@ -462,7 +477,7 @@ class GameViewModel: ObservableObject {
 
         let gen = boardGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + dissolveDuration) { [weak self] in
-            guard let self, self.boardGeneration == gen else { return }
+            guard let self, self.boardGeneration == gen, self.isInProgress else { return }
             self.board[pos1.row][pos1.col] = nil
             self.board[pos2.row][pos2.col] = nil
             self.dissolvingPositions.remove(pos1)
@@ -472,33 +487,31 @@ class GameViewModel: ObservableObject {
     }
 
     private func checkBoardState() {
-        if boardIsEmpty() {
+        if isBoardCleared() {
             score = max(0, 10_000 - Int(elapsedTime) * 20)
-            if mode == .dailyChallenge {
-                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime)
-                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
-            } else if mode == .dailyRegular {
-                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime, regular: true)
-                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
-            } else {
-                StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
+            if mode.isDaily {
+                DailyChallengeStore.shared.recordCompletion(timeSeconds: elapsedTime, regular: mode == .dailyRegular)
             }
+            StatsStore.shared.recordWin(shapeIndex: currentShapeIndex, time: elapsedTime)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             isGameWon = true
+            isPaused = false
             timerCancellable?.cancel()
             return
         }
         // Don't shuffle while another dissolve is still in flight — the pending
         // callback would nil out tiles that the shuffle has already moved.
         guard dissolvingPositions.isEmpty else { return }
-        let remaining = board.flatMap { $0 }.compactMap { $0 }.count
-        if remaining > 6, !pathFinder.hasValidMoves(board: board) {
+        if !pathFinder.hasValidMoves(board: board) {
             shuffleRemainingTiles()
+            shuffleNoticeEndsAt = elapsedTime + shuffleNoticeDuration
+            showShuffleNotice = true
         }
     }
 
-    private func boardIsEmpty() -> Bool {
-        board.allSatisfy { row in row.allSatisfy { $0 == nil } }
+    private func isBoardCleared(ignoringDissolving: Bool = false) -> Bool {
+        let cells = ignoringDissolving ? boardWithoutDissolving() : board
+        return cells.allSatisfy { row in row.allSatisfy { $0 == nil } }
     }
 
     // MARK: - Shuffle
@@ -514,18 +527,30 @@ class GameViewModel: ObservableObject {
                 }
             }
         }
-        tiles.shuffle()
-        for (i, pos) in positions.enumerated() {
-            board[pos.row][pos.col] = tiles[i]
-        }
+        // Some arrangement always has a move: the first two tiles in raster order can always connect.
+        var shuffled = board
+        repeat {
+            tiles.shuffle()
+            for (i, pos) in positions.enumerated() {
+                shuffled[pos.row][pos.col] = tiles[i]
+            }
+        } while !pathFinder.hasValidMoves(board: shuffled)
+        board = shuffled
         selectedPosition = nil
     }
 
     // MARK: - End / Restart
 
-    func endGame() {
+    private func endGame(reason: String) {
         timerCancellable?.cancel()
+        gameOverReason = reason
+        isPenalized = false
+        showShuffleNotice = false
         isGameOver = true
+        recordFailureIfOutOfAttempts()
+    }
+
+    private func recordFailureIfOutOfAttempts() {
         let store = DailyChallengeStore.shared
         if mode == .dailyChallenge, !store.isCompleted, store.attemptsRemaining == 0 {
             store.recordStreakFailure()
@@ -536,38 +561,23 @@ class GameViewModel: ObservableObject {
 
     func restart() {
         boardGeneration += 1
+        pathGeneration += 1
         score = 0
         streak = 0
         multiplier = 1
-        timeRemaining = totalTime
         elapsedTime = 0
         isGameOver = false
         isGameWon = false
+        isPaused = false
+        gameOverReason = ""
         selectedPosition = nil
         currentPath = nil
         showPath = false
         lastMatchTime = nil
         dissolvingPositions = []
         isPenalized = false
-        showPenalty = false
+        showShuffleNotice = false
         penaltyCount = 0
-
-        if mode == .dailyChallenge {
-            DailyChallengeStore.shared.recordAttemptStart()
-            StatsStore.shared.recordGameStart()
-            let attemptSeed = Self.todaySeed() &+ UInt64(DailyChallengeStore.shared.attemptsUsed)
-            setupBoard(seed: attemptSeed)
-            startElapsedTimer()
-        } else if mode == .dailyRegular {
-            DailyChallengeStore.shared.recordAttemptStart(regular: true)
-            StatsStore.shared.recordGameStart()
-            let attemptSeed = Self.todaySeed() &+ 1000 &+ UInt64(DailyChallengeStore.shared.regularAttemptsUsed)
-            setupBoard(seed: attemptSeed)
-            startElapsedTimer()
-        } else {
-            StatsStore.shared.recordGameStart()
-            setupBoard()
-            startElapsedTimer()
-        }
+        startGame()
     }
 }

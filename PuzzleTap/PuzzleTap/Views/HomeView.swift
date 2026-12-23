@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 private struct GameSession: Identifiable {
@@ -9,8 +10,10 @@ struct HomeView: View {
     @StateObject private var dailyStore = DailyChallengeStore.shared
     @StateObject private var purchases = PurchaseManager.shared
     @StateObject private var stats = StatsStore.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var activeSession: GameSession? = nil
     @State private var showPaywall = false
+    @State private var startFreePlayAfterPaywall = false
     @State private var showTutorial = false
     @State private var showStreak = false
     @AppStorage("hasSeenTutorial") private var hasSeenTutorial = false
@@ -43,51 +46,40 @@ struct HomeView: View {
             }
             .ignoresSafeArea()
 
-            // Help button top-left
-            VStack {
-                HStack {
-                    Button { showTutorial = true } label: {
-                        Image(systemName: "questionmark.circle")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(Color(hex: "00F5FF").opacity(0.35))
-                    }
-                    .padding(.leading, 24)
-                    .padding(.top, 56)
-                    Spacer()
+            GeometryReader { geo in
+                let isTall = geo.size.height > geo.size.width
+                let layout = isTall
+                    ? AnyLayout(VStackLayout(spacing: 48))
+                    : AnyLayout(HStackLayout(spacing: 32))
+                layout {
+                    titleColumn
+                        .frame(maxWidth: isTall ? 480 : .infinity, alignment: .leading)
+                    modeButtons
+                        .frame(maxWidth: 480)
                 }
-                Spacer()
+                .padding(.horizontal, 32)
+                .frame(maxWidth: 1000)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            HStack(spacing: 0) {
-                // Left: title + stats
-                VStack(alignment: .leading, spacing: 4) {
-                    Spacer()
-                    Text("PUZZLE")
-                        .font(.system(size: 56, weight: .black, design: .monospaced))
-                        .foregroundColor(Color(hex: "00F5FF"))
-                        .shadow(color: Color(hex: "00F5FF").opacity(0.7), radius: 20)
-                    Text("TAP")
-                        .font(.system(size: 56, weight: .black, design: .monospaced))
-                        .foregroundColor(Color(hex: "BF5FFF"))
-                        .shadow(color: Color(hex: "BF5FFF").opacity(0.7), radius: 20)
-                    statsStrip
-                        .padding(.top, 20)
-                    Spacer()
-                }
-                .padding(.leading, 48)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Right: mode buttons
-                VStack(spacing: 14) {
-                    Spacer()
-                    dailyRegularButton
-                    dailyChallengeButton
-                    freePLayButton
-                    Spacer()
-                }
-                .padding(.trailing, 48)
-                .frame(maxWidth: .infinity)
+        }
+        .overlay(alignment: .topLeading) {
+            Button { showTutorial = true } label: {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(Color(hex: "00F5FF").opacity(0.7))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("How to play")
+            .padding(.leading, 20)
+            .padding(.top, 8)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshDay() }
+        }
+        .onChange(of: activeSession?.id) { refreshDay() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            refreshDay()
         }
         .fullScreenCover(item: $activeSession) { session in
             GameView(mode: session.mode)
@@ -98,10 +90,14 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $showStreak) {
             StreakView()
         }
-        .sheet(isPresented: $showPaywall) {
+        .sheet(isPresented: $showPaywall, onDismiss: {
+            guard startFreePlayAfterPaywall else { return }
+            startFreePlayAfterPaywall = false
+            activeSession = GameSession(mode: .freePlay)
+        }) {
             PaywallView {
+                startFreePlayAfterPaywall = true
                 showPaywall = false
-                activeSession = GameSession(mode: .freePlay)
             }
         }
         .fullScreenCover(isPresented: Binding(
@@ -109,6 +105,35 @@ struct HomeView: View {
             set: { hasSeenTutorial = !$0 }
         )) {
             TutorialView()
+        }
+    }
+
+    // A game in progress keeps the day it started on, even past midnight.
+    private func refreshDay() {
+        if activeSession == nil { dailyStore.refreshIfNewDay() }
+    }
+
+    private var titleColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("PUZZLE")
+                .foregroundColor(Color(hex: "00F5FF"))
+                .shadow(color: Color(hex: "00F5FF").opacity(0.7), radius: 20)
+            Text("TAP")
+                .foregroundColor(Color(hex: "BF5FFF"))
+                .shadow(color: Color(hex: "BF5FFF").opacity(0.7), radius: 20)
+            statsStrip
+                .padding(.top, 20)
+        }
+        .font(.system(size: 56, weight: .black, design: .monospaced))
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    private var modeButtons: some View {
+        VStack(spacing: 14) {
+            dailyRegularButton
+            dailyChallengeButton
+            freePLayButton
         }
     }
 
@@ -124,13 +149,19 @@ struct HomeView: View {
             }
             Button { showStreak = true } label: {
                 streakCell
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Streak, \(bestCurrentStreak) days")
         }
+    }
+
+    private var bestCurrentStreak: Int {
+        max(dailyStore.currentStreak, dailyStore.regularCurrentStreak)
     }
 
     private var streakCell: some View {
         VStack(spacing: 2) {
-            Text("\(dailyStore.currentStreak)")
+            Text("\(bestCurrentStreak)")
                 .font(.system(size: 18, weight: .black, design: .monospaced))
                 .foregroundColor(streakCellColor)
                 .shadow(color: streakCellColor.opacity(0.6), radius: 4)
@@ -141,13 +172,13 @@ struct HomeView: View {
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .tracking(2)
             }
-            .foregroundColor(Color.white.opacity(0.25))
+            .foregroundColor(Color.white.opacity(0.6))
         }
     }
 
     private var streakCellColor: Color {
-        let s = dailyStore.currentStreak
-        if s == 0 { return Color.white.opacity(0.25) }
+        let s = bestCurrentStreak
+        if s == 0 { return Color.white.opacity(0.55) }
         if s < 3  { return Color(hex: "FFD700").opacity(0.7) }
         if s < 7  { return Color(hex: "FF6B35").opacity(0.7) }
         return Color(hex: "FF073A").opacity(0.7)
@@ -160,9 +191,10 @@ struct HomeView: View {
                 .foregroundColor(Color(hex: "00F5FF").opacity(0.7))
             Text(label)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundColor(Color.white.opacity(0.25))
+                .foregroundColor(Color.white.opacity(0.6))
                 .tracking(2)
         }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Daily Regular button
@@ -190,10 +222,12 @@ struct HomeView: View {
                             .font(.system(size: 13, weight: .black))
                         Text("DAILY CHALLENGE · REGULAR")
                             .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                     Text("\(dailyStore.regularAttemptsRemaining)/\(dailyStore.maxAttempts) attempts left")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .opacity(0.6)
+                        .opacity(0.8)
                 }
             }
             .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
@@ -223,7 +257,7 @@ struct HomeView: View {
             shareIconButton(regular: true, accentHex: "00F5FF")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 10)
@@ -258,10 +292,12 @@ struct HomeView: View {
                             .font(.system(size: 13, weight: .black))
                         Text("DAILY CHALLENGE · HARD")
                             .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                     Text("\(dailyStore.attemptsRemaining)/\(dailyStore.maxAttempts) attempts left")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .opacity(0.6)
+                        .opacity(0.8)
                 }
             }
             .buttonStyle(CyberpunkButtonStyle(accentHex: "FFD700"))
@@ -291,7 +327,7 @@ struct HomeView: View {
             shareIconButton(regular: false, accentHex: "39FF14")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 10)
@@ -302,21 +338,16 @@ struct HomeView: View {
     }
 
     private func shareIconButton(regular: Bool, accentHex: String) -> some View {
-        Button {
-            let text = dailyStore.shareText(regular: regular)
-            let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-               let root = scene.windows.first?.rootViewController {
-                av.popoverPresentationController?.sourceView = root.view
-                root.present(av, animated: true)
-            }
-        } label: {
+        ShareLink(item: dailyStore.shareText(regular: regular)) {
             Image(systemName: "square.and.arrow.up")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(Color(hex: accentHex).opacity(0.7))
                 .padding(8)
                 .background(Circle().fill(Color(hex: accentHex).opacity(0.12)))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("Share result")
     }
 
     private func noAttemptsView(accent: String = "FF073A") -> some View {
@@ -356,11 +387,12 @@ struct HomeView: View {
                 if !purchases.isUnlocked {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
-                        .opacity(0.6)
+                        .opacity(0.8)
                 }
             }
         }
         .buttonStyle(CyberpunkButtonStyle(accentHex: "00F5FF"))
+        .accessibilityLabel(purchases.isUnlocked ? "Free Play" : "Free Play, locked")
     }
 }
 

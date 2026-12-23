@@ -2,8 +2,9 @@ import SwiftUI
 import StoreKit
 
 struct PaywallView: View {
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var purchases = PurchaseManager.shared
-    @State private var purchaseError: String? = nil
+    @State private var statusMessage: String? = nil
     @State private var isRestoring = false
     var onUnlocked: () -> Void
 
@@ -26,7 +27,7 @@ struct PaywallView: View {
 
                     Text("UNLIMITED MODE")
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color(hex: "00F5FF").opacity(0.4))
+                        .foregroundColor(Color(hex: "00F5FF").opacity(0.7))
                         .tracking(4)
                 }
 
@@ -85,19 +86,19 @@ struct PaywallView: View {
                             } else {
                                 Text("Restore Purchase")
                                     .font(.system(size: 13, weight: .medium, design: .monospaced))
-                                    .foregroundColor(Color(hex: "00F5FF").opacity(0.5))
+                                    .foregroundColor(Color(hex: "00F5FF").opacity(0.8))
                             }
                         }
-                        .frame(height: 36)
+                        .frame(minHeight: 44)
                     }
                     .disabled(purchases.isPurchasing || isRestoring)
                 }
                 .padding(.horizontal, 40)
 
-                if let err = purchaseError {
-                    Text(err)
+                if let statusMessage {
+                    Text(statusMessage)
                         .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(Color(hex: "FF073A").opacity(0.8))
+                        .foregroundColor(Color(hex: "FFD700"))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 40)
                         .padding(.top, 10)
@@ -107,13 +108,21 @@ struct PaywallView: View {
 
                 Text("One-time purchase · No subscription")
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.2))
+                    .foregroundColor(.white.opacity(0.6))
 
                 Spacer().frame(height: 40)
             }
+            .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
         .background(Color(hex: "0A0E1A").ignoresSafeArea())
+        .overlay(alignment: .topTrailing) {
+            CloseButton { dismiss() }
+                .padding(12)
+        }
+        .task {
+            if purchases.product == nil { await purchases.loadProduct() }
+        }
         .onChange(of: purchases.isUnlocked) { _, unlocked in
             if unlocked { onUnlocked() }
         }
@@ -133,20 +142,23 @@ struct PaywallView: View {
     }
 
     private func doPurchase() async {
-        purchaseError = nil
+        statusMessage = nil
         do {
-            try await purchases.purchase()
+            if try await purchases.purchase() == .pending {
+                statusMessage = "Purchase is waiting for approval. Free Play unlocks once it's approved."
+            }
         } catch {
-            purchaseError = error.localizedDescription
+            statusMessage = error.localizedDescription
         }
     }
 
     private func doRestore() async {
+        statusMessage = nil
         isRestoring = true
         await purchases.restore()
         isRestoring = false
         if !purchases.isUnlocked {
-            purchaseError = "No previous purchase found."
+            statusMessage = "No previous purchase found."
         }
     }
 }

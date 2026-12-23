@@ -32,18 +32,43 @@ class DailyChallengeStore: ObservableObject {
     private static let kRegularLongestStreak = "streak_reg_longest"
     private static let kRegularLastWinDate   = "streak_reg_lastWinDate"
 
+    // The day the published state belongs to. A game that runs past midnight still counts for this day.
+    private var loadedDay = Date()
+
     private init() { load() }
+
+    func refreshIfNewDay() {
+        guard Self.dayString(Date()) != today else { return }
+        loadedDay = Date()
+        load()
+    }
 
     // MARK: - Persistence keys (date-scoped so state resets each day)
 
-    static func todayKey() -> String {
+    // Fixed Gregorian calendar: device calendars such as Buddhist or Hebrew would otherwise
+    // change the daily seed, the day number and the storage keys.
+    private static let calendar = Calendar(identifier: .gregorian)
+
+    private static func format(_ date: Date, _ dateFormat: String) -> String {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return "daily_\(f.string(from: Date()))"
+        f.calendar = calendar
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = dateFormat
+        return f.string(from: date)
     }
 
+    private static func dayString(_ date: Date) -> String { format(date, "yyyyMMdd") }
+
+    private var storageKey: String { "daily_\(Self.format(loadedDay, "yyyy-MM-dd"))" }
+    private var today: String { Self.dayString(loadedDay) }
+    private var yesterday: String {
+        Self.dayString(Self.calendar.date(byAdding: .day, value: -1, to: loadedDay)!)
+    }
+
+    var daySeed: UInt64 { UInt64(today)! }
+
     private func load() {
-        let key = Self.todayKey()
+        let key = storageKey
 
         // Hard tier
         attemptsUsed = UserDefaults.standard.integer(forKey: "\(key)_attempts")
@@ -56,8 +81,6 @@ class DailyChallengeStore: ObservableObject {
         currentStreak = UserDefaults.standard.integer(forKey: Self.kCurrentStreak)
         longestStreak = UserDefaults.standard.integer(forKey: Self.kLongestStreak)
         lastWinDate   = UserDefaults.standard.string(forKey: Self.kLastWinDate) ?? ""
-        let today = Self.todayString()
-        let yesterday = Self.yesterdayString()
         if !lastWinDate.isEmpty && lastWinDate != today && lastWinDate != yesterday {
             currentStreak = 0
             UserDefaults.standard.set(0, forKey: Self.kCurrentStreak)
@@ -80,18 +103,6 @@ class DailyChallengeStore: ObservableObject {
         }
     }
 
-    static func todayString() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyyMMdd"
-        return f.string(from: Date())
-    }
-
-    static func yesterdayString() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyyMMdd"
-        return f.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
-    }
-
     // MARK: - State queries
 
     var canPlay: Bool { attemptsUsed < maxAttempts }
@@ -101,15 +112,16 @@ class DailyChallengeStore: ObservableObject {
 
     // Day number starting from launch date (April 24 2026 = Day 1)
     var dayNumber: Int {
-        let cal = Calendar.current
+        let cal = Self.calendar
         guard let epoch = cal.date(from: DateComponents(year: 2026, month: 4, day: 24)) else { return 1 }
-        return max(1, (cal.dateComponents([.day], from: epoch, to: Date()).day ?? 0) + 1)
+        return max(1, (cal.dateComponents([.day], from: epoch, to: loadedDay).day ?? 0) + 1)
     }
 
     // MARK: - Mutations
 
     func recordAttemptStart(regular: Bool = false) {
-        let key = Self.todayKey()
+        refreshIfNewDay()
+        let key = storageKey
         if regular {
             guard canPlayRegular else { return }
             regularAttemptsUsed += 1
@@ -122,7 +134,7 @@ class DailyChallengeStore: ObservableObject {
     }
 
     func recordCompletion(timeSeconds: Double, regular: Bool = false) {
-        let key = Self.todayKey()
+        let key = storageKey
         if regular {
             guard !regularIsCompleted else { return }
             regularIsCompleted = true
@@ -145,8 +157,6 @@ class DailyChallengeStore: ObservableObject {
     }
 
     func recordStreakWin(regular: Bool = false) {
-        let today = Self.todayString()
-        let yesterday = Self.yesterdayString()
         if regular {
             guard regularLastWinDate != today else { return }
             regularCurrentStreak = (regularLastWinDate == yesterday) ? regularCurrentStreak + 1 : 1
@@ -193,6 +203,6 @@ class DailyChallengeStore: ObservableObject {
         let secs = Int(time) % 60
         let timeStr = String(format: "%d:%02d", mins, secs)
         let bolts = String(repeating: "⚡", count: max(1, maxAttempts - attempt + 1))
-        return "PuzzleTap Daily #\(dayNumber) [\(tier)]\n\(bolts) Cleared in \(timeStr) (attempt \(attempt)/\(maxAttempts))\nPlay at puzzletap.app"
+        return "PuzzleTap Daily #\(dayNumber) [\(tier)]\n\(bolts) Cleared in \(timeStr) (attempt \(attempt)/\(maxAttempts))"
     }
 }

@@ -2,21 +2,26 @@ import SwiftUI
 
 struct TutorialView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hasSeenTutorial") private var hasSeenTutorial = false
     @State private var page = 0
     @State private var pulseScale: CGFloat = 1.0
 
+    private let pageCount = 3
+
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 24)
-            if page == 0 {
-                matchPage
-            } else {
-                pathPage
+        GeometryReader { geo in
+            let isTall = geo.size.height > geo.size.width
+            Group {
+                switch page {
+                case 0: matchPage(isTall: isTall)
+                case 1: pathPage(isTall: isTall)
+                default: dailyPage(isTall: isTall)
+                }
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: "0A0E1A").ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomBar
@@ -27,11 +32,12 @@ struct TutorialView: View {
         .gesture(
             DragGesture(minimumDistance: 40)
                 .onEnded { value in
-                    if value.translation.width < 0, page < 1 { page = 1 }
-                    if value.translation.width > 0, page > 0 { page = 0 }
+                    if value.translation.width < 0, page < pageCount - 1 { page += 1 }
+                    if value.translation.width > 0, page > 0 { page -= 1 }
                 }
         )
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
                 pulseScale = 1.07
             }
@@ -43,25 +49,27 @@ struct TutorialView: View {
     private var bottomBar: some View {
         HStack {
             HStack(spacing: 8) {
-                ForEach(0..<2, id: \.self) { i in
+                ForEach(0..<pageCount, id: \.self) { i in
                     Capsule()
                         .fill(i == page ? Color(hex: "00F5FF") : Color.white.opacity(0.2))
                         .frame(width: i == page ? 20 : 7, height: 7)
                         .animation(.spring(duration: 0.3), value: page)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Page \(page + 1) of \(pageCount)")
 
             Spacer()
 
             Button {
-                if page < 1 {
-                    withAnimation(.easeInOut(duration: 0.25)) { page = 1 }
+                if page < pageCount - 1 {
+                    withAnimation(.easeInOut(duration: 0.25)) { page += 1 }
                 } else {
                     hasSeenTutorial = true
                     dismiss()
                 }
             } label: {
-                Text(page < 1 ? "NEXT" : "LET'S PLAY")
+                Text(page < pageCount - 1 ? "NEXT" : "LET'S PLAY")
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundColor(Color(hex: "0A0E1A"))
                     .padding(.horizontal, 28)
@@ -77,32 +85,52 @@ struct TutorialView: View {
         .padding(.vertical, 12)
     }
 
+    // MARK: - Page scaffold
+
+    private func pageLayout(
+        isTall: Bool, title: String, subtitle: String, accent: String,
+        @ViewBuilder illustration: () -> some View,
+        @ViewBuilder rows: () -> some View
+    ) -> some View {
+        let layout = isTall
+            ? AnyLayout(VStackLayout(spacing: 36))
+            : AnyLayout(HStackLayout(spacing: 36))
+        return layout {
+            illustration()
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(title)
+                        .font(.system(size: 24, weight: .black, design: .monospaced))
+                        .foregroundColor(Color(hex: accent))
+                        .shadow(color: Color(hex: accent).opacity(0.7), radius: 12)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(subtitle)
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.65))
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 12) { rows() }
+            }
+            .frame(maxWidth: 380, alignment: .leading)
+        }
+    }
+
     // MARK: - Page 1: Match tiles
 
-    private var matchPage: some View {
-        VStack(spacing: 28) {
-            VStack(spacing: 10) {
-                Text("MATCH THE TILES")
-                    .font(.system(size: 24, weight: .black, design: .monospaced))
-                    .foregroundColor(Color(hex: "00F5FF"))
-                    .shadow(color: Color(hex: "00F5FF").opacity(0.7), radius: 12)
-
-                Text("Tap two tiles with the same symbol\nto remove them from the board")
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.5))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-            }
-
+    private func matchPage(isTall: Bool) -> some View {
+        pageLayout(isTall: isTall, title: "MATCH THE TILES",
+                   subtitle: "Tap two tiles with the same symbol to remove them from the board",
+                   accent: "00F5FF") {
             matchIllustration
-
-            VStack(alignment: .leading, spacing: 12) {
-                tutorialRow(icon: "hand.tap.fill",       color: "00F5FF", text: "Tap a tile to select it")
-                tutorialRow(icon: "sparkles",             color: "00F5FF", text: "Tap a matching tile to clear the pair")
-                tutorialRow(icon: "flag.checkered.fill",  color: "FFD700", text: "Clear the whole board to win")
-            }
+                .accessibilityHidden(true)
+        } rows: {
+            tutorialRow(icon: "hand.tap.fill",  color: "00F5FF", text: "Tap a tile to select it")
+            tutorialRow(icon: "sparkles",       color: "00F5FF", text: "Tap a matching tile to clear the pair")
+            tutorialRow(icon: "flag.checkered", color: "FFD700", text: "Clear the whole board to win")
         }
-        .padding(.horizontal, 36)
     }
 
     // 3 rows × 5 cols mini board
@@ -181,31 +209,51 @@ struct TutorialView: View {
 
     // MARK: - Page 2: Path rules
 
-    private var pathPage: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 10) {
-                Text("PATHS MUST BE CLEAR")
-                    .font(.system(size: 24, weight: .black, design: .monospaced))
-                    .foregroundColor(Color(hex: "BF5FFF"))
-                    .shadow(color: Color(hex: "BF5FFF").opacity(0.7), radius: 12)
-
-                Text("Tiles connect through empty space\nwith at most 2 turns")
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.5))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-            }
-
+    private func pathPage(isTall: Bool) -> some View {
+        pageLayout(isTall: isTall, title: "PATHS MUST BE CLEAR",
+                   subtitle: "Tiles connect through empty space with at most 2 turns",
+                   accent: "BF5FFF") {
             pathDiagrams
-
-            VStack(alignment: .leading, spacing: 12) {
-                tutorialRow(icon: "arrow.right",            color: "BF5FFF", text: "Straight line — no turns")
-                tutorialRow(icon: "arrow.turn.down.right",  color: "BF5FFF", text: "L-shape — 1 turn")
-                tutorialRow(icon: "arrow.uturn.right",      color: "BF5FFF", text: "Z-shape — 2 turns (maximum)")
-                tutorialRow(icon: "square.dashed",          color: "FFD700", text: "Paths can wrap around the edge")
-            }
+                .accessibilityHidden(true)
+        } rows: {
+            tutorialRow(icon: "arrow.right",           color: "BF5FFF", text: "Straight line — no turns")
+            tutorialRow(icon: "arrow.turn.down.right", color: "BF5FFF", text: "L-shape — 1 turn")
+            tutorialRow(icon: "arrow.uturn.right",     color: "BF5FFF", text: "Z-shape — 2 turns (maximum)")
+            tutorialRow(icon: "square.dashed",         color: "FFD700", text: "Paths can wrap around the edge")
         }
-        .padding(.horizontal, 36)
+    }
+
+    // MARK: - Page 3: Daily rules
+
+    private func dailyPage(isTall: Bool) -> some View {
+        pageLayout(isTall: isTall, title: "DAILY CHALLENGE",
+                   subtitle: "A new board every day, with 3 attempts per difficulty",
+                   accent: "FFD700") {
+            VStack(spacing: 14) {
+                HStack(spacing: 16) {
+                    TileView(tile: Tile(type: .circuit), isSelected: false, isDissolving: false, tileSize: 64)
+                    Image(systemName: "equal")
+                        .font(.system(size: 20, weight: .black))
+                        .foregroundColor(Color(hex: "FFD700"))
+                    TileView(tile: Tile(type: .circuit, decoyType: .matrix), isSelected: false, isDissolving: false, tileSize: 64)
+                }
+                Text("HARD: SAME BORDER = MATCH")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.65))
+            }
+            .padding(24)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(hex: "0D1117"))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color(hex: "FFD700").opacity(0.2), lineWidth: 1))
+            )
+            .accessibilityHidden(true)
+        } rows: {
+            tutorialRow(icon: "timer",                         color: "FFD700", text: "Beat the clock: 35s Regular, 45s Hard")
+            tutorialRow(icon: "exclamationmark.triangle.fill", color: "FF073A", text: "A wrong pair freezes you for 2s. Two end the game")
+            tutorialRow(icon: "theatermasks.fill",             color: "BF5FFF", text: "Hard has decoys: the icon lies, the border color doesn't")
+        }
     }
 
     private var pathDiagrams: some View {
@@ -278,7 +326,7 @@ struct TutorialView: View {
 
             Text(label)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundColor(Color.white.opacity(0.35))
+                .foregroundColor(Color.white.opacity(0.6))
         }
     }
 
@@ -292,7 +340,8 @@ struct TutorialView: View {
                 .frame(width: 22)
             Text(text)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundColor(Color.white.opacity(0.65))
+                .foregroundColor(Color.white.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

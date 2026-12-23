@@ -2,24 +2,15 @@ import SwiftUI
 
 struct GameView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: GameViewModel
     @ObservedObject private var dailyStore = DailyChallengeStore.shared
     @State private var flashOpacity: Double = 0
     @State private var flashColor: Color = Color(hex: "39FF14")
 
-    private let tileSize: CGFloat = 44
-    private let tileSpacing: CGFloat = 3
-
     init(mode: GameMode = .freePlay) {
         _viewModel = StateObject(wrappedValue: GameViewModel(mode: mode))
-    }
-
-    private var gridWidth: CGFloat {
-        CGFloat(viewModel.cols) * (tileSize + tileSpacing) - tileSpacing
-    }
-
-    private var gridHeight: CGFloat {
-        CGFloat(viewModel.rows) * (tileSize + tileSpacing) - tileSpacing
     }
 
     private var elapsedFormatted: String {
@@ -63,9 +54,14 @@ struct GameView: View {
 
             VStack(spacing: 8) {
                 topHUD
-                board
+                BoardView(viewModel: viewModel)
+                    .padding(.horizontal, 16)
+                    // Hidden while paused so the clock can't be stopped to study the board.
+                    .opacity(viewModel.isPaused ? 0 : 1)
+                    .accessibilityHidden(viewModel.isPaused || !viewModel.isInProgress)
                 bottomBar
             }
+            .padding(.bottom, viewModel.mode.isDaily ? 0 : 12)
 
             flashColor
                 .opacity(flashOpacity)
@@ -76,14 +72,35 @@ struct GameView: View {
                 endOverlay
             }
 
-            penaltyOverlay
-                .scaleEffect(viewModel.showPenalty ? 1.0 : 0.8)
-                .opacity(viewModel.showPenalty ? 1.0 : 0.0)
-                .animation(.spring(duration: 0.2), value: viewModel.showPenalty)
-                .allowsHitTesting(false)
+            if viewModel.isPaused {
+                pauseOverlay
+            }
+
+            if viewModel.isPenalized, !viewModel.isPaused {
+                penaltyOverlay
+                    .allowsHitTesting(false)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+
+            if viewModel.showShuffleNotice, !viewModel.isPaused {
+                shuffleNotice
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.spring(duration: 0.2), value: viewModel.isPenalized)
+        .animation(.easeInOut(duration: 0.2), value: viewModel.showShuffleNotice)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { viewModel.pause() }
+        }
+        .onChange(of: viewModel.isPenalized) { _, penalized in
+            if penalized { AccessibilityNotification.Announcement("Penalty. No path. 2 second freeze.").post() }
+        }
+        .onChange(of: viewModel.showShuffleNotice) { _, shown in
+            if shown { AccessibilityNotification.Announcement("No moves left. Tiles shuffled.").post() }
         }
         .onChange(of: viewModel.isGameWon) { _, won in
-            guard won else { return }
+            guard won, !reduceMotion else { return }
             flashColor = Color(hex: "39FF14")
             flashOpacity = 0.45
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -91,13 +108,18 @@ struct GameView: View {
             }
         }
         .onChange(of: viewModel.isGameOver) { _, over in
-            guard over else { return }
+            guard over, !reduceMotion else { return }
             flashColor = Color(hex: "FF073A")
             flashOpacity = 0.4
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 withAnimation(.easeOut(duration: 0.5)) { flashOpacity = 0 }
             }
         }
+    }
+
+    private func quit() {
+        viewModel.quit()
+        dismiss()
     }
 
     // MARK: - Top HUD
@@ -107,16 +129,19 @@ struct GameView: View {
         ZStack {
             // Left: back button
             HStack {
-                Button { dismiss() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
+                Button { viewModel.pause() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "pause.fill")
                             .font(.system(size: 13, weight: .bold))
                         Text(viewModel.mode == .dailyChallenge ? "CHALLENGE · HARD" :
                              viewModel.mode == .dailyRegular   ? "CHALLENGE · REG"  : "FREE PLAY")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                     }
-                    .foregroundColor(Color(hex: "00F5FF").opacity(0.55))
+                    .foregroundColor(Color(hex: "00F5FF").opacity(0.8))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Pause")
                 Spacer()
             }
 
@@ -136,8 +161,7 @@ struct GameView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 36)
-        .padding(.bottom, 4)
+        .padding(.top, 4)
     }
 
     private func hudPill(value: String, suffix: String, color: Color) -> some View {
@@ -148,53 +172,9 @@ struct GameView: View {
                 .shadow(color: color.opacity(0.7), radius: 5)
             Text(suffix)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundColor(color.opacity(0.45))
+                .foregroundColor(color.opacity(0.7))
         }
-    }
-
-    // MARK: - Board
-
-    private var board: some View {
-        LazyVGrid(
-            columns: Array(
-                repeating: GridItem(.fixed(tileSize), spacing: tileSpacing),
-                count: viewModel.cols
-            ),
-            spacing: tileSpacing
-        ) {
-            ForEach(0..<(viewModel.rows * viewModel.cols), id: \.self) { index in
-                let row = index / viewModel.cols
-                let col = index % viewModel.cols
-                let position = Position(row: row, col: col)
-
-                if viewModel.board.indices.contains(row),
-                   viewModel.board[row].indices.contains(col),
-                   let tile = viewModel.board[row][col] {
-                    TileView(
-                        tile: tile,
-                        isSelected: viewModel.selectedPosition == position,
-                        isDissolving: viewModel.dissolvingPositions.contains(position),
-                        tileSize: tileSize
-                    )
-                    .onTapGesture { viewModel.tileTapped(at: position) }
-                } else {
-                    Color.clear.frame(width: tileSize, height: tileSize)
-                }
-            }
-        }
-        .frame(width: gridWidth, height: gridHeight)
-        .overlay(alignment: .topLeading) {
-            if viewModel.showPath, let path = viewModel.currentPath {
-                PathOverlayView(
-                    path: path,
-                    tileSize: tileSize,
-                    tileSpacing: tileSpacing,
-                    rows: viewModel.rows,
-                    cols: viewModel.cols
-                )
-            }
-        }
-        .scaleEffect(0.87)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Bottom bar (timer / attempt indicator)
@@ -225,7 +205,7 @@ struct GameView: View {
                 HStack(spacing: 10) {
                     Text("ATTEMPT")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.3))
+                        .foregroundColor(Color.white.opacity(0.6))
                     ForEach(1...dailyStore.maxAttempts, id: \.self) { i in
                         Circle()
                             .fill(i <= attemptsUsed ? Color(hex: "FFD700") : Color.white.opacity(0.15))
@@ -235,6 +215,8 @@ struct GameView: View {
                 }
             }
             .padding(.bottom, 12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Attempt \(attemptsUsed) of \(dailyStore.maxAttempts)")
         }
     }
 
@@ -244,12 +226,76 @@ struct GameView: View {
         ZStack {
             Color.black.opacity(0.75).ignoresSafeArea()
 
+            Group {
+                if viewModel.mode.isDaily {
+                    dailyEndCard
+                } else {
+                    freePlayEndCard
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .padding(12)
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var pauseOverlay: some View {
+        VStack(spacing: 20) {
+            Text("PAUSED")
+                .font(.system(size: 32, weight: .black, design: .monospaced))
+                .foregroundColor(Color(hex: "00F5FF"))
+                .shadow(color: Color(hex: "00F5FF").opacity(0.9), radius: 16)
+
             if viewModel.mode.isDaily {
-                dailyEndCard
-            } else {
-                freePlayEndCard
+                Text("Quitting uses up this attempt")
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.65))
+            }
+
+            HStack(spacing: 16) {
+                Button { quit() } label: {
+                    Text("QUIT")
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "00F5FF"))
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 13)
+                        .background(
+                            Capsule()
+                                .fill(Color(hex: "00F5FF").opacity(0.12))
+                                .overlay(Capsule().stroke(Color(hex: "00F5FF").opacity(0.4), lineWidth: 1.5))
+                        )
+                }
+                Button { viewModel.resume() } label: {
+                    Text("RESUME")
+                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "0A0E1A"))
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 13)
+                        .background(
+                            Capsule()
+                                .fill(Color(hex: "00F5FF"))
+                                .shadow(color: Color(hex: "00F5FF").opacity(0.8), radius: 10)
+                        )
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: "0A0E1A").opacity(0.85).ignoresSafeArea())
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var shuffleNotice: some View {
+        Text("NO MOVES — SHUFFLED")
+            .font(.system(size: 14, weight: .black, design: .monospaced))
+            .foregroundColor(Color(hex: "FFD700"))
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+            .background(
+                Capsule()
+                    .fill(Color(hex: "0D1117").opacity(0.96))
+                    .overlay(Capsule().stroke(Color(hex: "FFD700").opacity(0.55), lineWidth: 1.5))
+            )
     }
 
     private var penaltyOverlay: some View {
@@ -260,7 +306,7 @@ struct GameView: View {
                 .shadow(color: Color(hex: "FF073A").opacity(0.9), radius: 12)
             Text("NO PATH  —  2s FREEZE")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(hex: "FF073A").opacity(0.6))
+                .foregroundColor(Color(hex: "FF073A").opacity(0.9))
             if viewModel.penaltyCount == 1 {
                 Text("ONE MORE PENALTY AND IT'S GAME OVER")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -332,7 +378,8 @@ struct GameView: View {
                 }
             }
         }
-        .padding(40)
+        .padding(.horizontal, 40)
+        .padding(.vertical, 28)
         .background(
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color(hex: "0D1117").opacity(0.95))
@@ -373,19 +420,11 @@ struct GameView: View {
                 if let attempt = tierCompletionAttempt {
                     Text("attempt \(attempt) of \(dailyStore.maxAttempts)")
                         .font(.system(size: 13, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.4))
+                        .foregroundColor(Color.white.opacity(0.65))
                 }
 
                 HStack(spacing: 16) {
-                    Button {
-                        let text = dailyStore.shareText(regular: isRegular)
-                        let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-                        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                           let root = scene.windows.first?.rootViewController {
-                            av.popoverPresentationController?.sourceView = root.view
-                            root.present(av, animated: true)
-                        }
-                    } label: {
+                    ShareLink(item: dailyStore.shareText(regular: isRegular)) {
                         HStack(spacing: 8) {
                             Image(systemName: "square.and.arrow.up")
                             Text("SHARE")
@@ -429,6 +468,10 @@ struct GameView: View {
                     .foregroundColor(Color(hex: "FF073A"))
                     .shadow(color: Color(hex: "FF073A").opacity(0.9), radius: 16)
 
+                Text(viewModel.gameOverReason)
+                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.7))
+
                 if tierAttemptsRemaining > 0 {
                     Text("\(tierAttemptsRemaining) attempt\(tierAttemptsRemaining == 1 ? "" : "s") remaining")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -463,11 +506,11 @@ struct GameView: View {
                 } else {
                     Text("OUT OF ATTEMPTS")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: "FF073A").opacity(0.6))
+                        .foregroundColor(Color(hex: "FF073A"))
 
                     Text("Come back tomorrow for a new board")
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.35))
+                        .foregroundColor(Color.white.opacity(0.65))
                         .multilineTextAlignment(.center)
 
                     Button { dismiss() } label: {
@@ -485,7 +528,8 @@ struct GameView: View {
                 }
             }
         }
-        .padding(40)
+        .padding(.horizontal, 40)
+        .padding(.vertical, 28)
         .background(
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color(hex: "0D1117").opacity(0.95))

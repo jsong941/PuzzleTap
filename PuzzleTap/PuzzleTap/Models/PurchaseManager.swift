@@ -1,6 +1,14 @@
 import Combine
 import StoreKit
 
+enum PurchaseOutcome {
+    case unlocked, cancelled, pending
+}
+
+struct StoreUnavailableError: LocalizedError {
+    var errorDescription: String? { "Couldn't reach the App Store. Check your connection and try again." }
+}
+
 @MainActor
 final class PurchaseManager: ObservableObject {
     static let shared = PurchaseManager()
@@ -31,10 +39,13 @@ final class PurchaseManager: ObservableObject {
         product = products.first
     }
 
-    func purchase() async throws {
-        guard let product, !isPurchasing else { return }
+    func purchase() async throws -> PurchaseOutcome {
+        guard !isPurchasing else { return .cancelled }
         isPurchasing = true
         defer { isPurchasing = false }
+
+        if product == nil { await loadProduct() }
+        guard let product else { throw StoreUnavailableError() }
 
         let result = try await product.purchase()
         switch result {
@@ -42,10 +53,13 @@ final class PurchaseManager: ObservableObject {
             let transaction = try verification.payloadValue
             await transaction.finish()
             isUnlocked = true
-        case .userCancelled, .pending:
-            break
+            return .unlocked
+        case .pending:
+            return .pending
+        case .userCancelled:
+            return .cancelled
         @unknown default:
-            break
+            return .cancelled
         }
     }
 

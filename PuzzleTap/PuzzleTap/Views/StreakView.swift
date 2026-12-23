@@ -5,77 +5,78 @@ struct StreakView: View {
     @ObservedObject private var store = DailyChallengeStore.shared
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color(hex: "0A0E1A").ignoresSafeArea()
-
-            VStack(spacing: 16) {
-                let flameSymbol = store.currentStreak > 0 ? "flame.fill" : "flame"
-                Image(systemName: flameSymbol)
-                    .font(.system(size: 40))
-                    .foregroundColor(streakColor)
-                    .background(
-                        Image(systemName: flameSymbol)
-                            .font(.system(size: 40))
-                            .foregroundColor(streakColor)
-                            .blur(radius: 12)
-                            .opacity(0.8)
-                    )
-                    .padding(16)
-
-                Text("\(store.currentStreak)")
-                    .font(.system(size: 64, weight: .black, design: .monospaced))
-                    .foregroundColor(streakColor)
-
-                Text("DAY STREAK")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.4))
-                    .tracking(4)
-
-                VStack(spacing: 4) {
-                    Text("\(store.longestStreak)")
-                        .font(.system(size: 26, weight: .black, design: .monospaced))
-                        .foregroundColor(Color(hex: "FFD700").opacity(0.8))
-                    Text("BEST STREAK")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.25))
-                        .tracking(3)
-                }
-                .padding(.horizontal, 40)
-                .padding(.vertical, 14)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(Color(hex: "FFD700").opacity(0.06))
-                        .overlay(RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color(hex: "FFD700").opacity(0.15), lineWidth: 1))
-                )
-
-                VStack(spacing: 10) {
-                    ruleRow(icon: "checkmark.circle", text: "Clear the board to extend your streak")
-                    ruleRow(icon: "xmark.circle", text: "Using all 3 attempts without clearing resets it")
-                    ruleRow(icon: "moon.zzz", text: "Missing a day also resets it")
-                }
-                .padding(.horizontal, 40)
-            }
-            .padding(.top, 80)
-            .padding(.bottom, 40)
-            .frame(maxWidth: .infinity, alignment: .center)
-
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(Color.white.opacity(0.6))
-                    .padding(10)
-                    .background(Circle().fill(Color.white.opacity(0.1)))
-            }
-            .padding(.top, 72)
-            .padding(.trailing, 24)
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: "0A0E1A").ignoresSafeArea())
+        .overlay(alignment: .topTrailing) {
+            CloseButton { dismiss() }
+                .padding(12)
         }
     }
 
-    private var streakColor: Color {
-        if store.currentStreak == 0 { return Color.white.opacity(0.25) }
-        if store.currentStreak < 3  { return Color(hex: "FFD700") }
-        if store.currentStreak < 7  { return Color(hex: "FF6B35") }
+    private var content: some View {
+        VStack(spacing: 24) {
+            Text("DAY STREAK")
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .foregroundColor(Color.white.opacity(0.7))
+                .tracking(4)
+
+            HStack(spacing: 16) {
+                tierCard("REGULAR", current: store.regularCurrentStreak, best: store.regularLongestStreak)
+                tierCard("HARD", current: store.currentStreak, best: store.longestStreak)
+            }
+
+            VStack(spacing: 10) {
+                ruleRow(icon: "checkmark.circle", text: "Clear the board to extend your streak")
+                ruleRow(icon: "xmark.circle", text: "Using all 3 attempts without clearing resets it")
+                ruleRow(icon: "moon.zzz", text: "Missing a day also resets it")
+            }
+        }
+        .frame(maxWidth: 460)
+        .padding(24)
+    }
+
+    private func tierCard(_ title: String, current: Int, best: Int) -> some View {
+        let color = streakColor(current)
+        return VStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundColor(Color.white.opacity(0.7))
+                .tracking(2)
+            HStack(spacing: 10) {
+                Image(systemName: current > 0 ? "flame.fill" : "flame")
+                    .font(.system(size: 30))
+                    .shadow(color: color.opacity(0.8), radius: 10)
+                Text("\(current)")
+                    .font(.system(size: 52, weight: .black, design: .monospaced))
+            }
+            .foregroundColor(color)
+            Text("BEST \(best)")
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(hex: "FFD700").opacity(0.8))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .padding(.vertical, 16)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(hex: "FFD700").opacity(0.06))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color(hex: "FFD700").opacity(0.2), lineWidth: 1))
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) streak: \(current) days, best \(best)")
+    }
+
+    private func streakColor(_ streak: Int) -> Color {
+        if streak == 0 { return Color.white.opacity(0.5) }
+        if streak < 3  { return Color(hex: "FFD700") }
+        if streak < 7  { return Color(hex: "FF6B35") }
         return Color(hex: "FF073A")
     }
 
@@ -83,13 +84,12 @@ struct StreakView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 13))
-                .foregroundColor(Color.white.opacity(0.2))
                 .frame(width: 20)
             Text(text)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundColor(Color.white.opacity(0.3))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
+        .foregroundColor(Color.white.opacity(0.65))
     }
 }
